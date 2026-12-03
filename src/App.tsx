@@ -2,7 +2,9 @@ import { Icon } from "@iconify/react";
 import {
   AppFrame,
   Main,
+  Pane,
   PanelToggle,
+  PaneWorkspace,
   SidePanel,
   Toolbar,
   usePanelLayout,
@@ -10,25 +12,26 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
+import { create } from "zustand";
 import { Chat } from "./components/Chat";
 import { Configuration } from "./components/Configuration";
 import { HelpModal } from "./components/HelpModal";
 import { LeftNav, LeftRail } from "./components/layout/LeftNav";
 import { NotificationBell } from "./components/NotificationBell";
 import { RoutingLog } from "./components/RoutingLog";
+import { SettingsModal } from "./components/settings/SettingsModal";
 import { fetchHealth } from "./lib/gateway";
-import { applyTheme, getTheme, type Theme } from "./lib/theme";
-import { compassLayout } from "./store/layout";
+import { compassLayout, compassPanes } from "./store/layout";
 
 type GatewayState = "connecting" | "online" | "offline";
 
 // Tauri v2 injects this; absent in the plain browser dashboard.
 const IN_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-/** Settings are inline: close chat and bring Configuration into view. */
+/** Whether the Settings window is open (native menu, nav and rail open it). */
+const useSettingsOpen = create<{ open: boolean }>(() => ({ open: false }));
 function openSettings() {
-  compassLayout.setOpen("right", false);
-  document.getElementById("configuration")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  useSettingsOpen.setState({ open: true });
 }
 
 export default function App() {
@@ -38,11 +41,7 @@ export default function App() {
   const setChatOpen = (open: boolean) => compassLayout.setOpen("right", open);
   const [showHelp, setShowHelp] = useState(false);
   const [toggling, setToggling] = useState(false);
-  const [theme, setTheme] = useState<Theme>(() => getTheme());
-
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+  const settingsOpen = useSettingsOpen((s) => s.open);
 
   // Poll gateway liveness.
   useEffect(() => {
@@ -109,15 +108,6 @@ export default function App() {
 
         <NotificationBell online={online} />
 
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm btn-circle"
-          aria-label="Toggle theme"
-          onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-        >
-          <Icon icon={theme === "dark" ? "uil:sun" : "uil:moon"} className="text-lg" />
-        </button>
-
         <GatewayBadge
           state={gateway}
           interactive={IN_TAURI}
@@ -131,13 +121,21 @@ export default function App() {
         <SidePanel {...layout.panel("left")} collapsed={<LeftRail onOpenSettings={openSettings} />}>
           <LeftNav onOpenSettings={openSettings} />
         </SidePanel>
-        <Main overflow="auto" className="p-6">
-          <div className="flex flex-col gap-4">
-            <div id="configuration" className="scroll-mt-6">
-              <Configuration online={online} />
-            </div>
-            <RoutingLog />
-          </div>
+        <Main className="p-1">
+          <PaneWorkspace layout={compassPanes}>
+            {() => (
+              <Pane title="Gateway" context={gateway === "connecting" ? "connecting…" : gateway}>
+                <div className="min-h-0 flex-1 overflow-y-auto p-6">
+                  <div className="flex flex-col gap-4">
+                    <div id="configuration" className="scroll-mt-6">
+                      <Configuration online={online} />
+                    </div>
+                    <RoutingLog />
+                  </div>
+                </div>
+              </Pane>
+            )}
+          </PaneWorkspace>
         </Main>
         <SidePanel {...layout.panel("right")}>
           <aside aria-label="Chat" className="flex h-full flex-col">
@@ -147,6 +145,7 @@ export default function App() {
       </AppFrame.Body>
 
       {showHelp ? <HelpModal onClose={() => setShowHelp(false)} /> : null}
+      {settingsOpen && <SettingsModal onClose={() => useSettingsOpen.setState({ open: false })} />}
     </AppFrame>
   );
 }
