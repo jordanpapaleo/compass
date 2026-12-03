@@ -8,20 +8,21 @@ import {
   SidePanel,
   StatusPill,
   Toolbar,
+  toolsFor,
   usePanelLayout,
 } from "@jordanpapaleo/voltron-ui";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
-import { Chat } from "./components/Chat";
 import { Configuration } from "./components/Configuration";
 import { HelpModal } from "./components/HelpModal";
 import { LeftNav, LeftRail } from "./components/layout/LeftNav";
 import { RoutingLog } from "./components/RoutingLog";
 import { SettingsModal } from "./components/settings/SettingsModal";
 import { fetchHealth } from "./lib/gateway";
-import { COMPASS_TOOLS, compassLayout, compassPanes, compassRightDock } from "./store/layout";
+import { compassLayout, compassPanes, compassRightDock } from "./store/layout";
+import { COMPASS_TOOL_CONFIG, COMPASS_TOOLS } from "./tools";
 
 type GatewayState = "connecting" | "online" | "offline";
 
@@ -134,13 +135,10 @@ export default function App() {
         </Main>
         <SidePanel {...layout.panel("right")}>
           <div className="flex h-full min-h-0 flex-col p-1">
-            <Dock dock={compassRightDock} tools={COMPASS_TOOLS}>
-              {() => (
-                <Dock.Tab title="Chat">
-                  <Chat />
-                </Dock.Tab>
-              )}
-            </Dock>
+            <Dock
+              dock={compassRightDock}
+              tools={toolsFor("right", COMPASS_TOOLS, COMPASS_TOOL_CONFIG)}
+            />
           </div>
         </SidePanel>
       </AppFrame.Body>

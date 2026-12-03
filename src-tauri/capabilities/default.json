@@ -12,6 +12,7 @@
     "store:allow-save",
     "store:allow-load",
     "dialog:allow-open",
-    "dialog:allow-confirm"
+    "dialog:allow-confirm",
+    "voltron-terminal:default"
   ]
 }

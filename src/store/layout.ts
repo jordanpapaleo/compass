@@ -20,8 +20,7 @@ export const compassPanes = createPaneLayout({
   initial: singlePane("main"),
 });
 
-/** The right panel: a Dock of tools. Chat is the only tool for now; it starts with one Chat. */
-export const COMPASS_TOOLS = [{ id: "chat", label: "Chat", multiple: true }];
+/** The right panel: a Dock of tools (see src/tools). It starts with one Chat. */
 export const compassRightDock = createDock({
   storageKey: "compass.dock.right",
   initial: openTab(emptyDock("main"), { id: "chat-1", tool: "chat" }),

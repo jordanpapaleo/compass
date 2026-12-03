@@ -1,6 +1,22 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+// The real xterm runs here (it lives in Voltron's dependencies); give jsdom what it needs.
+window.matchMedia ??= ((query: string) => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addListener() {},
+  removeListener() {},
+  addEventListener() {},
+  removeEventListener() {},
+  dispatchEvent: () => false,
+})) as unknown as typeof window.matchMedia;
+
 import App from "./App";
 import { compassLayout, compassRightDock } from "./store/layout";
 
@@ -129,4 +145,31 @@ it("shows the gateway console as one pane with its actions off", async () => {
   for (const name of ["Split right", "Split down", "Expand pane", "Close pane"]) {
     expect(within(pane).getByRole("button", { name })).toBeDisabled();
   }
+});
+
+it("offers Chat and Terminal in the right panel, and Terminal opens a shell", async () => {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  invoke.mockImplementation(async (cmd: string) =>
+    cmd === "plugin:voltron-terminal|open"
+      ? { id: "t1", title: "zsh" }
+      : cmd.endsWith("|list")
+        ? []
+        : "",
+  );
+  render(<App />);
+  await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
+  await userEvent.click(screen.getByRole("button", { name: "Add tool" }));
+  expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Chat", "Terminal"]);
+  await userEvent.click(screen.getByRole("menuitem", { name: "Terminal" }));
+  await vi.waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("plugin:voltron-terminal|open", {
+      scope: "compass",
+      cwd: null,
+      command: null,
+    }),
+  );
+  expect(await screen.findByRole("tab", { name: "zsh" })).toBeInTheDocument();
 });
