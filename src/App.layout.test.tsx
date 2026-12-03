@@ -103,3 +103,9 @@ it("collapses the left panel to its rail and hides chat below 900px", async () =
   expect(screen.queryByRole("complementary", { name: "Chat" })).not.toBeInTheDocument();
   expect(screen.getByRole("main")).toBeInTheDocument();
 });
+
+it("shows the app name at the top of the left nav", () => {
+  render(<App />);
+  const nav = screen.getByRole("navigation", { name: "Navigation" });
+  expect(within(nav).getByText("Compass")).toHaveClass("font-semibold", "px-2", "py-2");
+});

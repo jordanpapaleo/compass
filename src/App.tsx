@@ -95,7 +95,6 @@ export default function App() {
     <AppFrame collapseBelow={900}>
       <Toolbar>
         <PanelToggle {...layout.toggle("left")} className="mr-1" />
-        <Icon icon="uil:compass" className="text-2xl text-primary" aria-hidden="true" />
         <Toolbar.DragRegion />
 
         <button
