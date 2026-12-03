@@ -67,7 +67,7 @@ npm run dev                   # → http://localhost:4000
 # 2. Start the dashboard (control panel) — optional but nice
 cd ..
 npm install
-npm run dev                   # → http://localhost:1420
+npm run dev                   # → http://localhost:1450
 # …or the real desktop app, which starts the gateway itself:
 npm run tauri dev
 ```

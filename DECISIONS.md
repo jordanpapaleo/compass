@@ -85,7 +85,7 @@ externalBin — deferred until first release; dev is the Day 1–4 environment.
 ### Gateway CORS: short origin allowlist, not wildcard
 Found via live browser verification: the WebView's cross-origin fetch to
 `localhost:4000` was blocked (no CORS headers). Fixed with an allowlist of
-`http://localhost:1420`, `tauri://localhost`, `http://tauri.localhost` —
+`http://localhost:1450` (dev server; was 1420), `tauri://localhost`, `http://tauri.localhost` —
 deliberately NOT `*`/reflect-any-origin, or any website in the user's browser
 could drive completions (and spend API credit) through the local gateway.
 Non-browser clients (curl/SDKs) send no Origin and are unaffected.

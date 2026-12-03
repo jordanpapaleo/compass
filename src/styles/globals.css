@@ -1,7 +1,9 @@
 @import "tailwindcss";
+@import "@jordanpapaleo/voltron-ui/voltron.css";
 @plugin "daisyui" {
   themes: light --default, dark --prefersdark;
 }
+@source "../../node_modules/@jordanpapaleo/voltron-ui/dist";
 
 :root {
   /* ── Derived / alias vars — used by component files ─────────── */

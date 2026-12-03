@@ -107,7 +107,7 @@ async function logRequest(
  * unaffected by CORS.
  */
 const ALLOWED_ORIGINS = [
-  "http://localhost:1420", // vite dev / tauri dev
+  "http://localhost:1450", // vite dev / tauri dev
   "tauri://localhost", // packaged Tauri (macOS/Linux)
   "http://tauri.localhost", // packaged Tauri (Windows)
 ];

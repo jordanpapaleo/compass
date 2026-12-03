@@ -1,23 +1,41 @@
 import { Icon } from "@iconify/react";
+import {
+  AppFrame,
+  Main,
+  PanelToggle,
+  SidePanel,
+  Toolbar,
+  usePanelLayout,
+} from "@jordanpapaleo/voltron-ui";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { Chat } from "./components/Chat";
 import { Configuration } from "./components/Configuration";
 import { HelpModal } from "./components/HelpModal";
+import { LeftNav, LeftRail } from "./components/layout/LeftNav";
 import { NotificationBell } from "./components/NotificationBell";
 import { RoutingLog } from "./components/RoutingLog";
 import { fetchHealth } from "./lib/gateway";
 import { applyTheme, getTheme, type Theme } from "./lib/theme";
+import { compassLayout } from "./store/layout";
 
 type GatewayState = "connecting" | "online" | "offline";
 
 // Tauri v2 injects this; absent in the plain browser dashboard.
 const IN_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** Settings are inline: close chat and bring Configuration into view. */
+function openSettings() {
+  compassLayout.setOpen("right", false);
+  document.getElementById("configuration")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 export default function App() {
   const [gateway, setGateway] = useState<GatewayState>("connecting");
-  const [chatOpen, setChatOpen] = useState(false);
+  const layout = usePanelLayout(compassLayout);
+  const chatOpen = layout.state.right?.open ?? false;
+  const setChatOpen = (open: boolean) => compassLayout.setOpen("right", open);
   const [showHelp, setShowHelp] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [theme, setTheme] = useState<Theme>(() => getTheme());
@@ -50,7 +68,7 @@ export default function App() {
     if (!IN_TAURI) return;
     const uns = [
       listen("show-help", () => setShowHelp(true)),
-      listen("open-settings", () => setChatOpen(false)),
+      listen("open-settings", openSettings),
     ];
     return () => {
       Promise.all(uns).then((fns) => {
@@ -74,18 +92,18 @@ export default function App() {
   const online = gateway === "online";
 
   return (
-    <div className="flex h-screen flex-col bg-base-100 text-base-content">
-      <header className="flex items-center gap-2 border-b border-[var(--color-border)] px-5 py-3">
-        <Icon icon="uil:compass" className="text-2xl text-primary" />
-
-        <span className="flex-1" />
+    <AppFrame collapseBelow={900}>
+      <Toolbar>
+        <PanelToggle {...layout.toggle("left")} className="mr-1" />
+        <Icon icon="uil:compass" className="text-2xl text-primary" aria-hidden="true" />
+        <Toolbar.DragRegion />
 
         <button
           type="button"
           className={`btn btn-sm gap-1.5 ${chatOpen ? "btn-primary" : "btn-ghost"}`}
           aria-label="Toggle chat"
           aria-pressed={chatOpen}
-          onClick={() => setChatOpen((v) => !v)}
+          onClick={() => setChatOpen(!chatOpen)}
         >
           <Icon icon="uil:comments" className="text-lg" /> Chat
         </button>
@@ -107,25 +125,30 @@ export default function App() {
           busy={toggling}
           onClick={IN_TAURI ? () => void toggleGateway() : undefined}
         />
-      </header>
+        <PanelToggle {...layout.toggle("right")} className="ml-1" />
+      </Toolbar>
 
-      <div className="flex min-h-0 flex-1">
-        <main className="min-h-0 flex-1 overflow-y-auto p-6">
+      <AppFrame.Body>
+        <SidePanel {...layout.panel("left")} collapsed={<LeftRail onOpenSettings={openSettings} />}>
+          <LeftNav onOpenSettings={openSettings} />
+        </SidePanel>
+        <Main overflow="auto" className="p-6">
           <div className="flex flex-col gap-4">
-            <Configuration online={online} />
+            <div id="configuration" className="scroll-mt-6">
+              <Configuration online={online} />
+            </div>
             <RoutingLog />
           </div>
-        </main>
-
-        {chatOpen ? (
-          <aside className="flex w-[400px] shrink-0 flex-col border-l border-[var(--color-border)]">
+        </Main>
+        <SidePanel {...layout.panel("right")}>
+          <aside aria-label="Chat" className="flex h-full flex-col">
             <Chat onClose={() => setChatOpen(false)} />
           </aside>
-        ) : null}
-      </div>
+        </SidePanel>
+      </AppFrame.Body>
 
       {showHelp ? <HelpModal onClose={() => setShowHelp(false)} /> : null}
-    </div>
+    </AppFrame>
   );
 }
 
