@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
-import { compassLayout } from "./store/layout";
+import { compassLayout, compassRightDock } from "./store/layout";
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -13,22 +13,37 @@ beforeEach(() => {
   localStorage.clear();
   compassLayout.setOpen("left", true);
   compassLayout.setOpen("right", false);
+  // Back to the starting dock: one Chat tab.
+  for (const group of Object.values(compassRightDock.getState().groups)) {
+    for (const tab of group.tabs) compassRightDock.closeTab(tab.id);
+  }
+  compassRightDock.openTool({ id: "chat", multiple: true });
 });
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("puts the header controls in the shared toolbar, with both panel toggles", async () => {
+it("keeps the toolbar to panel toggles and the shared gateway status", async () => {
   render(<App />);
   const toolbar = screen.getByRole("toolbar", { name: "Workspace" });
-  for (const name of [
-    "Toggle chat",
-    "Optimization suggestions",
-    "Toggle left panel",
-    "Toggle right panel",
-  ]) {
-    expect(within(toolbar).getByRole("button", { name })).toBeInTheDocument();
-  }
-  expect(await within(toolbar).findByText(/gateway offline/)).toBeInTheDocument();
+  expect(
+    within(toolbar)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label")),
+  ).toEqual(["Toggle left panel", "Toggle right panel"]);
+  const status = await within(toolbar).findByText(/gateway offline/);
+  expect(status).toHaveClass("vt-status-pill");
+  expect(status.querySelector(".vt-status-error")).toBeInTheDocument();
+});
+
+it("lists notifications in the left nav, and the rail's bell opens the nav", async () => {
+  render(<App />);
+  const nav = screen.getByRole("navigation", { name: "Navigation" });
+  expect(within(nav).getByText("Notifications")).toBeInTheDocument();
+  expect(await within(nav).findByText("You're all caught up.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Toggle left panel" }));
+  const rail = screen.getByRole("navigation", { name: "Navigation rail" });
+  await userEvent.click(within(rail).getByRole("button", { name: "Notifications" }));
+  expect(screen.getByRole("navigation", { name: "Navigation" })).toBeInTheDocument();
 });
 
 it("has Settings in the left panel and on its rail, which stays when narrow", async () => {
@@ -65,49 +80,39 @@ it("Settings opens the shared Settings window with Typography and Themes", async
   expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument();
 });
 
-it("opens chat in a resizable right panel from either toggle", async () => {
+it("shows Chat as a tab in the right panel's dock, opened from the right toggle", async () => {
   render(<App />);
-  expect(screen.queryByRole("complementary", { name: "Chat" })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Toggle chat" }));
-  expect(screen.getByRole("complementary", { name: "Chat" })).toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "Chat" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
+  expect(screen.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByPlaceholderText("Type a message…")).toBeInTheDocument();
   expect(screen.getByRole("separator", { name: "Resize right panel" })).toBeInTheDocument();
   expect(document.getElementById("vt-panel-right")).toHaveStyle({ width: "400px" });
-  expect(screen.getByRole("button", { name: "Toggle right panel" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
   await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
-  expect(screen.queryByRole("complementary", { name: "Chat" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Toggle chat" })).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
+  expect(screen.queryByRole("tab", { name: "Chat" })).not.toBeInTheDocument();
 });
 
-it("closes chat from its own close button and starts fresh when reopened", async () => {
+it("opens another Chat from + and closes a chat from its tab", async () => {
   render(<App />);
-  await userEvent.click(screen.getByRole("button", { name: "Toggle chat" }));
-  const chat = screen.getByRole("complementary", { name: "Chat" });
-  const input = within(chat).getByRole("textbox");
-  await userEvent.type(input, "draft question");
-  await userEvent.click(within(chat).getByRole("button", { name: "Close chat" }));
-  expect(screen.queryByRole("complementary", { name: "Chat" })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Toggle chat" }));
-  expect(
-    within(screen.getByRole("complementary", { name: "Chat" })).getByRole("textbox"),
-  ).toHaveValue("");
+  await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
+  await userEvent.click(screen.getByRole("button", { name: "Add tool" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "Chat" }));
+  expect(screen.getAllByRole("tab", { name: "Chat" })).toHaveLength(2);
+  await userEvent.click(screen.getAllByRole("button", { name: "Close Chat" })[0]);
+  expect(screen.getAllByRole("tab", { name: "Chat" })).toHaveLength(1);
 });
 
 it("collapses the left panel to its rail and hides chat below 900px", async () => {
   render(<App />);
-  await userEvent.click(screen.getByRole("button", { name: "Toggle chat" }));
+  await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
+  expect(screen.getByRole("tab", { name: "Chat" })).toBeInTheDocument();
   act(() => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 899 });
     window.dispatchEvent(new Event("resize"));
   });
   expect(screen.queryByRole("navigation", { name: "Navigation" })).not.toBeInTheDocument();
   expect(screen.getByRole("navigation", { name: "Navigation rail" })).toBeInTheDocument();
-  expect(screen.queryByRole("complementary", { name: "Chat" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "Chat" })).not.toBeInTheDocument();
   expect(screen.getByRole("main")).toBeInTheDocument();
 });
 

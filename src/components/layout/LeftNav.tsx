@@ -1,10 +1,15 @@
-// The left side: an empty nav with Settings in the footer, and the rail it
-// collapses to. Compass's settings live inline (Configuration), so Settings
-// brings that into view.
+// The left side: the Compass title, Notifications, and Settings in the
+// footer; collapsed, the rail keeps the bell and Settings.
 import { Icon } from "@iconify/react";
 import { IconRail, Nav, SettingsButton } from "@jordanpapaleo/voltron-ui";
+import { NotificationsRailButton, NotificationsSection } from "../Notifications";
 
-export function LeftNav({ onOpenSettings }: { onOpenSettings: () => void }) {
+interface LeftSideProps {
+  online: boolean;
+  onOpenSettings: () => void;
+}
+
+export function LeftNav({ online, onOpenSettings }: LeftSideProps) {
   return (
     <Nav label="Navigation">
       <Nav.Header>
@@ -14,7 +19,9 @@ export function LeftNav({ onOpenSettings }: { onOpenSettings: () => void }) {
           Compass
         </Nav.Title>
       </Nav.Header>
-      <Nav.Body>{null}</Nav.Body>
+      <Nav.Body>
+        <NotificationsSection online={online} />
+      </Nav.Body>
       <Nav.Footer>
         <SettingsButton onClick={onOpenSettings} />
       </Nav.Footer>
@@ -22,9 +29,14 @@ export function LeftNav({ onOpenSettings }: { onOpenSettings: () => void }) {
   );
 }
 
-export function LeftRail({ onOpenSettings }: { onOpenSettings: () => void }) {
+export function LeftRail({
+  online,
+  onOpenSettings,
+  onExpand,
+}: LeftSideProps & { onExpand: () => void }) {
   return (
     <IconRail>
+      <NotificationsRailButton online={online} onOpen={onExpand} />
       <IconRail.Spacer />
       <SettingsButton onClick={onOpenSettings} />
     </IconRail>
