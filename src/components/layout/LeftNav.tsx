@@ -31,7 +31,15 @@ const count = (n: number) => (
 export function LeftHeader() {
   return (
     <Nav.Title
-      icon={<Icon icon="uil:compass" className="h-5 w-5 text-primary" aria-hidden="true" />}
+      icon={
+        <img
+          src="/app-icon.png"
+          alt=""
+          width={24}
+          height={24}
+          className="h-6 w-6 shrink-0 rounded-md"
+        />
+      }
     >
       Compass
     </Nav.Title>

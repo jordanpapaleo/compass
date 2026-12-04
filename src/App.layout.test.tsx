@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -332,7 +332,7 @@ it("Settings stays reachable after the Nav window is closed", async () => {
   }
 });
 
-it("Settings opens the shared Settings window with Typography and Themes", async () => {
+it("Settings opens the shared Settings window on General, with Typography and Themes", async () => {
   render(<App />);
   expect(screen.queryByRole("button", { name: "Toggle theme" })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -341,8 +341,10 @@ it("Settings opens the shared Settings window with Typography and Themes", async
     within(dialog)
       .getAllByRole("tab")
       .map((t) => t.textContent),
-  ).toEqual(["Typography", "Themes", "Models", "Terminal"]);
-  expect(within(dialog).getByRole("slider", { name: "Text size" })).toBeInTheDocument();
+  ).toEqual(["General", "Typography", "Themes", "Models", "Terminal"]);
+  expect(within(dialog).getByText("About Compass")).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("tab", { name: "Typography" }));
+  expect(within(dialog).getByRole("slider", { name: "Font size" })).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole("tab", { name: "Themes" }));
   await userEvent.click(within(dialog).getByRole("radio", { name: "Nord" }));
   expect(document.documentElement.getAttribute("data-theme")).toBe("nord");
@@ -424,7 +426,22 @@ it("a failed home lookup still starts the chat, and shows the error", async () =
   expect(await screen.findByRole("alert")).toHaveTextContent("no home");
 });
 
-it("Settings has Models and Terminal after Typography and Themes", async () => {
+it("Typography changes in Settings are saved", async () => {
+  render(<App />);
+  await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+  const dialog = screen.getByRole("dialog", { name: "Settings" });
+  await userEvent.click(within(dialog).getByRole("tab", { name: "Typography" }));
+  fireEvent.change(within(dialog).getByRole("slider", { name: "Font size" }), {
+    target: { value: "20" },
+  });
+  expect(JSON.parse(localStorage.getItem("voltron.typography") ?? "{}")).toMatchObject({
+    fontSize: 20,
+  });
+  await userEvent.click(within(dialog).getByRole("button", { name: "Close settings" }));
+  localStorage.removeItem("voltron.typography");
+});
+
+it("Settings lists General, Typography, Themes, Models, Terminal in that order", async () => {
   render(<App />);
   await userEvent.click(screen.getByRole("button", { name: "Settings" }));
   const dialog = screen.getByRole("dialog", { name: "Settings" });
@@ -432,7 +449,7 @@ it("Settings has Models and Terminal after Typography and Themes", async () => {
     within(dialog)
       .getAllByRole("tab")
       .map((t) => t.textContent),
-  ).toEqual(["Typography", "Themes", "Models", "Terminal"]);
+  ).toEqual(["General", "Typography", "Themes", "Models", "Terminal"]);
 });
 
 it("a narrow window leaves both panels open", async () => {

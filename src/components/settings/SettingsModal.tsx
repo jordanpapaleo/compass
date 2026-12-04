@@ -1,20 +1,23 @@
-// Settings window: Voltron's SettingsDialog with the shared theme picker and a
-// text size control. Gateway configuration stays in the main pane.
+// Settings window: Voltron's SettingsDialog with shared Typography and Themes.
+// Order is General, Typography, Themes, Models, Terminal, then Compass's own. Gateway configuration stays in the main pane.
 import { Icon } from "@iconify/react";
 import {
-  SettingRange,
+  orderSettingsSections,
   SettingsDialog,
   THEMES,
-  ThemePicker,
   type ToolDefinition,
+  themesSettingsSection,
   toolSettingsSections,
+  typographySettingsSection,
 } from "@jordanpapaleo/voltron-ui";
 import { chatTool } from "@jordanpapaleo/voltron-ui/chat";
 import { terminalTool } from "@jordanpapaleo/voltron-ui/terminal";
 import { useMemo } from "react";
+import pkg from "../../../package.json";
 import { chatBackend, chatStore } from "../../lib/chat";
 import { terminalBackend } from "../../lib/terminal";
-import { TEXT_SIZE, useAppearance } from "../../store/appearance";
+import { TYPOGRAPHY_DEFAULTS } from "../../lib/typography";
+import { useAppearance } from "../../store/appearance";
 import { reportPanelError } from "../../store/errors";
 
 const SORTED_THEMES = [...THEMES].sort((a, b) =>
@@ -55,29 +58,28 @@ function toolSettings() {
 
 export function SettingsModal({
   onClose,
-  defaultSection = "typography",
+  defaultSection = "general",
 }: {
   onClose: () => void;
   /** Section to show first, e.g. "models". */
   defaultSection?: string;
 }) {
-  const { themeId, textSize, setTheme, setTextSize } = useAppearance();
+  const { themeId, setTheme } = useAppearance();
   const toolSections = useMemo(toolSettings, []);
+  const sections = orderSettingsSections([
+    {
+      id: "general",
+      label: "General",
+      icon: icon("uil:setting"),
+      render: () => <General />,
+    },
+    typographySettingsSection({ defaults: TYPOGRAPHY_DEFAULTS }),
+    themesSettingsSection({ value: themeId, onChange: setTheme, themes: SORTED_THEMES }),
+    ...toolSections,
+  ]);
   return (
     <SettingsDialog onClose={onClose} defaultSection={defaultSection}>
-      <SettingsDialog.Section id="typography" label="Typography" icon={icon("uil:text-size")}>
-        <SettingRange
-          label="Text size"
-          value={textSize}
-          min={TEXT_SIZE.min}
-          max={TEXT_SIZE.max}
-          onChange={setTextSize}
-        />
-      </SettingsDialog.Section>
-      <SettingsDialog.Section id="themes" label="Themes" icon={icon("uil:palette")}>
-        <ThemePicker value={themeId} onChange={setTheme} themes={SORTED_THEMES} />
-      </SettingsDialog.Section>
-      {toolSections.map((section) => (
+      {sections.map((section) => (
         <SettingsDialog.Section
           key={section.id}
           id={section.id}
@@ -88,5 +90,15 @@ export function SettingsModal({
         </SettingsDialog.Section>
       ))}
     </SettingsDialog>
+  );
+}
+
+/** Compass has no app-wide preferences yet, so General says what this is. */
+function General() {
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <h3 className="font-semibold">About Compass</h3>
+      <p className="opacity-70">Version {pkg.version}</p>
+    </div>
   );
 }

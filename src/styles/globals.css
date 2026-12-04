@@ -25,7 +25,6 @@
 body {
   background-color: var(--color-base-100);
   color: var(--color-base-content);
-  font-family: var(--font-sans);
   margin: 0;
 }
 

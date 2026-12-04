@@ -4,7 +4,6 @@ import { createAppearanceStore } from "./appearance";
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
-  document.documentElement.style.fontSize = "";
 });
 
 it("keeps a saved light or dark choice and applies it", () => {
@@ -26,13 +25,4 @@ it("offers the whole shared catalog and saves the choice", () => {
 it("falls back to dark for an unknown theme", () => {
   localStorage.setItem("compass-theme", "nope");
   expect(createAppearanceStore().getState().themeId).toBe("dark");
-});
-
-it("sets, clamps and saves the text size", () => {
-  const store = createAppearanceStore();
-  expect(store.getState().textSize).toBe(16);
-  store.getState().setTextSize(30);
-  expect(store.getState().textSize).toBe(19);
-  expect(document.documentElement.style.fontSize).toBe("19px");
-  expect(createAppearanceStore().getState().textSize).toBe(19);
 });
