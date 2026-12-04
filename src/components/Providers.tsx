@@ -274,33 +274,33 @@ function AddCustomForm({ onDone }: { onDone: () => void }) {
     <div className="mt-3 flex flex-col gap-2 rounded-lg border border-[var(--color-border)] bg-base-100 p-3">
       <div className="grid gap-2 sm:grid-cols-2">
         <input
-          className="input input-bordered input-sm"
+          className="input input-bordered input-sm w-full"
           placeholder="Name (e.g. Groq)"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
         />
         <input
-          className="input input-bordered input-sm font-mono"
+          className="input input-bordered input-sm w-full font-mono"
           placeholder="id (e.g. groq) — optional"
           value={id}
           onChange={(e) => setId(e.target.value)}
         />
       </div>
       <input
-        className="input input-bordered input-sm font-mono"
+        className="input input-bordered input-sm w-full font-mono"
         placeholder="Base URL (e.g. https://api.groq.com/openai/v1)"
         value={baseUrl}
         onChange={(e) => setBaseUrl(e.target.value)}
       />
       <input
-        className="input input-bordered input-sm font-mono"
+        className="input input-bordered input-sm w-full font-mono"
         type="password"
         placeholder="API key"
         value={apiKey}
         onChange={(e) => setApiKey(e.target.value)}
       />
       <input
-        className="input input-bordered input-sm font-mono"
+        className="input input-bordered input-sm w-full font-mono"
         placeholder="Models, comma-separated (e.g. llama-3.3-70b, mixtral)"
         value={models}
         onChange={(e) => setModels(e.target.value)}
@@ -317,7 +317,7 @@ function AddCustomForm({ onDone }: { onDone: () => void }) {
               <label key={tier} className="flex flex-col gap-1 text-xs capitalize">
                 {tier}
                 <select
-                  className="select select-bordered select-xs"
+                  className="select select-bordered select-xs w-full"
                   value={tiers[tier] ?? ""}
                   aria-label={`${tier} tier model`}
                   onChange={(e) => setTiers((t) => ({ ...t, [tier]: e.target.value || undefined }))}

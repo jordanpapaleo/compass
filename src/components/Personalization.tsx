@@ -113,7 +113,7 @@ export function PersonalizationSection({ refreshKey = 0 }: { refreshKey?: number
               min={0}
               max={100}
               value={prefs[axis.key]}
-              className="range range-primary range-sm"
+              className="range range-primary range-sm w-full"
               aria-label={`${axis.left} versus ${axis.right}`}
               onChange={(e) => onSlide(axis.key, Number(e.target.value))}
             />

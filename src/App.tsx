@@ -2,6 +2,7 @@ import { Icon } from "@iconify/react";
 import {
   AppFrame,
   Dock,
+  HistoryButtons,
   Main,
   Pane,
   PanelToggle,
@@ -11,6 +12,7 @@ import {
   StatusPill,
   Toolbar,
   toolsFor,
+  useHistoryShortcuts,
   usePanelLayout,
 } from "@jordanpapaleo/voltron-ui";
 import { invoke } from "@tauri-apps/api/core";
@@ -27,7 +29,7 @@ import { SettingsModal } from "./components/settings/SettingsModal";
 import { fetchHealth } from "./lib/gateway";
 import { GATEWAY_LABEL, GATEWAY_TONE, type GatewayState } from "./lib/gateway-status";
 import { compassLayout, compassLeftDock, compassPanes, compassRightDock } from "./store/layout";
-import { useNav } from "./store/nav";
+import { navHistory, useNav } from "./store/nav";
 import { closeSettings, openSettings, useSettingsOpen } from "./store/settings-open";
 import { COMPASS_TOOL_CONFIG, useCompassTools } from "./tools";
 import { LEFT_TOOLS } from "./tools/left";
@@ -44,6 +46,7 @@ export default function App() {
   const settingsSection = useSettingsOpen((s) => s.section);
   const tools = useCompassTools();
   const view = useNav((s) => s.view);
+  useHistoryShortcuts(navHistory);
 
   // Poll gateway liveness.
   useEffect(() => {
@@ -99,6 +102,7 @@ export default function App() {
     <AppFrame>
       <Toolbar>
         <PanelToggle {...layout.toggle("left")} className="mr-1" />
+        <HistoryButtons history={navHistory} />
         <Toolbar.DragRegion />
 
         <GatewayBadge

@@ -24,7 +24,7 @@ import { GATEWAY_URL } from "./lib/gateway";
 import { reportPanelError, usePanelErrors } from "./store/errors";
 import "./lib/icons";
 import { compassLayout, compassLeftDock, compassRightDock } from "./store/layout";
-import { reloadNav, useNav } from "./store/nav";
+import { navHistory, reloadNav, useNav } from "./store/nav";
 import { useSettingsOpen } from "./store/settings-open";
 import { resetHomeLookup } from "./tools";
 
@@ -106,7 +106,7 @@ beforeEach(() => {
   );
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
   localStorage.clear();
-  useNav.setState({ view: "gateway" });
+  navHistory.reset("gateway");
   compassLayout.setOpen("left", true);
   compassLayout.setOpen("right", false);
   // Back to the starting dock: one Chat tab (saved the old way, with no chat).
@@ -118,14 +118,14 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("keeps the toolbar to panel toggles and the shared gateway status", async () => {
+it("keeps the toolbar to panel toggles, back/forward and the shared gateway status", async () => {
   render(<App />);
   const toolbar = screen.getByRole("toolbar", { name: "Workspace" });
   expect(
     within(toolbar)
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label")),
-  ).toEqual(["Toggle left panel", "Toggle right panel"]);
+  ).toEqual(["Toggle left panel", "Back", "Forward", "Toggle right panel"]);
   const status = await within(toolbar).findByText("Inactive");
   expect(status).toHaveClass("vt-status-pill");
   expect(status.querySelector(".vt-status-error")).toBeInTheDocument();
@@ -532,4 +532,34 @@ it("Settings opened on Models shows that section", async () => {
     "aria-selected",
     "true",
   );
+});
+
+it("toolbar Back and Forward step through the visited nav views", async () => {
+  render(<App />);
+  const nav = screen.getByRole("navigation");
+  const back = screen.getByRole("button", { name: "Back" });
+  const forward = screen.getByRole("button", { name: "Forward" });
+  expect(back).toBeDisabled();
+  expect(forward).toBeDisabled();
+  await userEvent.click(within(nav).getByRole("button", { name: "Routing" }));
+  await userEvent.click(within(nav).getByRole("button", { name: "Configuration" }));
+  await userEvent.click(back);
+  expect(screen.getByRole("region", { name: "Routing" })).toBeInTheDocument();
+  await userEvent.click(back);
+  expect(back).toBeDisabled();
+  await userEvent.click(forward);
+  expect(screen.getByRole("region", { name: "Routing" })).toBeInTheDocument();
+});
+
+it("Cmd+Left navigates back, but not while typing in an input", async () => {
+  render(<App />);
+  act(() => useNav.getState().setView("routing"));
+  const input = document.createElement("input");
+  document.body.appendChild(input);
+  input.focus();
+  fireEvent.keyDown(input, { key: "ArrowLeft", metaKey: true });
+  expect(useNav.getState().view).toBe("routing");
+  input.remove();
+  fireEvent.keyDown(document.body, { key: "ArrowLeft", metaKey: true });
+  expect(useNav.getState().view).toBe("gateway");
 });
