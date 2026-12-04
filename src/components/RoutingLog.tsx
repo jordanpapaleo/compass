@@ -1,9 +1,11 @@
 import { Icon } from "@iconify/react";
+import { StatusDot } from "@jordanpapaleo/voltron-ui";
 import { useEffect, useState } from "react";
 import { fetchRoutingLog, type RoutingLogEntry } from "../lib/gateway";
+import { ViewSection } from "./ViewSection";
 
 /**
- * Routing Log — persistent history of every routed request: what came in,
+ * The Routing view's log — persistent history of every routed request: what came in,
  * where it went, why, and what it cost. Rows expand to show the full
  * explanation trail (Compass explainability, Day 2).
  */
@@ -30,20 +32,16 @@ export function RoutingLog() {
   }, []);
 
   return (
-    <div className="card border border-[var(--color-border)] bg-base-200">
-      <div className="card-body">
-        <h2 className="card-title text-base">
-          <Icon icon="uil:list-ul" className="text-xl" />
-          Routing Log
-          {entries !== null ? (
-            <span className="badge badge-ghost badge-sm">{entries.length}</span>
-          ) : null}
-        </h2>
-
+    <div className="flex flex-col gap-6">
+      <ViewSection
+        title="Routing log"
+        icon="uil:list-ul"
+        aside={entries !== null ? `${entries.length} requests` : undefined}
+      >
         {entries !== null && entries.length > 0 ? <UsageStats entries={entries} /> : null}
 
         {entries === null ? (
-          <p className="text-sm text-[var(--color-text-muted)]">Gateway offline — no log.</p>
+          <p className="text-sm text-[var(--color-text-muted)]">Gateway inactive — no log.</p>
         ) : entries.length === 0 ? (
           <p className="text-sm text-[var(--color-text-muted)]">
             No requests routed yet. Point a client at the gateway and they'll appear here.
@@ -75,7 +73,7 @@ export function RoutingLog() {
             </table>
           </div>
         )}
-      </div>
+      </ViewSection>
     </div>
   );
 }
@@ -131,11 +129,10 @@ function LogRow({
           {entry.model}
         </td>
         <td>
-          {entry.status === "ok" ? (
-            <span className="badge badge-success badge-sm">ok</span>
-          ) : (
-            <span className="badge badge-error badge-sm">error</span>
-          )}
+          <span className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
+            <StatusDot tone={entry.status === "ok" ? "ok" : "error"} />
+            {entry.status === "ok" ? "ok" : "error"}
+          </span>
         </td>
         <td className="text-right tabular-nums">{entry.latency_ms} ms</td>
         <td className="text-right tabular-nums">

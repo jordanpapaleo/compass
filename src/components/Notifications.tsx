@@ -1,24 +1,24 @@
-// Optimization suggestions and learned routes, in the left nav (a section)
-// and on its rail (a bell with the count that opens the nav).
+// Optimization suggestions and learned routes. The left nav shows the count;
+// the Notifications view in the main panel lists them with their actions.
 import { Icon } from "@iconify/react";
-import { IconButton, Nav } from "@jordanpapaleo/voltron-ui";
+import { IconButton } from "@jordanpapaleo/voltron-ui";
 import { useCallback, useEffect, useState } from "react";
 import { GATEWAY_URL } from "../lib/gateway";
 
-interface InsightAction {
+export interface InsightAction {
   type: "override";
   intent: string;
   provider: string;
   model: string;
 }
-interface Insight {
+export interface Insight {
   id: string;
   severity: "info" | "suggestion" | "warning";
   title: string;
   detail: string;
   action?: InsightAction;
 }
-interface OverrideEntry {
+export interface OverrideEntry {
   provider: string;
   model: string;
 }
@@ -43,11 +43,12 @@ export function useInsights(online: boolean) {
     try {
       const res = await fetch(`${GATEWAY_URL}/v1/insights`);
       const body = (await res.json()) as {
-        insights: Insight[];
-        overrides: Record<string, OverrideEntry>;
+        insights?: Insight[];
+        overrides?: Record<string, OverrideEntry>;
       };
-      setInsights(body.insights);
-      setOverrides(body.overrides);
+      // A malformed answer counts as nothing to show, never a crash.
+      setInsights(Array.isArray(body?.insights) ? body.insights : []);
+      setOverrides(body?.overrides ?? {});
     } catch {
       setInsights([]);
       setOverrides({});
@@ -77,102 +78,77 @@ export function useInsights(online: boolean) {
   return { insights, overrides, apply, remove };
 }
 
-function CountBadge({ count }: { count: number }) {
-  return count > 0 ? (
-    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-content">
-      {count}
-    </span>
-  ) : null;
-}
+export type Insights = ReturnType<typeof useInsights>;
 
-/** The Notifications section of the left nav. */
-export function NotificationsSection({ online }: { online: boolean }) {
-  const { insights, overrides, apply, remove } = useInsights(online);
+/** The Notifications view: suggestion cards with Apply, then the learned routes in effect. */
+export function NotificationsView({ insights, overrides, apply, remove }: Insights) {
   const overrideEntries = Object.entries(overrides);
+  if (insights.length === 0 && overrideEntries.length === 0) {
+    return <p className="text-sm text-[var(--color-text-muted)]">You're all caught up.</p>;
+  }
   return (
-    <Nav.Section
-      title={
-        <span className="flex items-center gap-1.5">
-          Notifications <CountBadge count={insights.length} />
-        </span>
-      }
-    >
-      {insights.length === 0 && overrideEntries.length === 0 ? (
-        <p className="px-2 py-2 text-xs text-[var(--color-text-muted)]">You're all caught up.</p>
-      ) : (
-        <div className="flex flex-col gap-2 px-1">
+    <div className="flex flex-col gap-6">
+      {insights.length > 0 ? (
+        <ul aria-label="Notifications" className="flex flex-col gap-2">
           {insights.map((i) => {
             const sev = SEVERITY[i.severity];
             return (
-              <div
+              <li
                 key={i.id}
-                className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-base-200 p-2"
+                className="flex items-start gap-3 rounded-lg border border-[var(--color-border)] bg-base-200 p-3"
               >
-                <Icon icon={sev.icon} className={`mt-0.5 shrink-0 text-base ${sev.cls}`} />
+                <Icon
+                  icon={sev.icon}
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${sev.cls}`}
+                  aria-hidden="true"
+                />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium leading-snug">{i.title}</p>
-                  <p className="text-[11px] text-[var(--color-text-muted)]">{i.detail}</p>
-                  {i.action ? (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-xs mt-1.5"
-                      onClick={() => i.action && apply(i.action)}
-                    >
-                      Apply
-                    </button>
-                  ) : null}
+                  <p className="text-sm font-medium leading-snug">{i.title}</p>
+                  <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">{i.detail}</p>
                 </div>
-              </div>
+                {i.action ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-xs shrink-0"
+                    onClick={() => i.action && apply(i.action)}
+                  >
+                    Apply
+                  </button>
+                ) : null}
+              </li>
             );
           })}
-          {overrideEntries.length > 0 ? (
-            <div className="flex flex-col gap-1">
-              <p className="px-1 text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
-                Active learned routes
-              </p>
-              {overrideEntries.map(([intent, o]) => (
-                <div
-                  key={intent}
-                  className="flex items-center justify-between gap-1 rounded border border-[var(--color-border)] bg-base-200 px-2 py-1 text-xs"
-                >
-                  <span className="min-w-0 truncate">
-                    <span className="badge badge-outline badge-xs mr-1">{intent}</span>→{" "}
+        </ul>
+      ) : null}
+      {overrideEntries.length > 0 ? (
+        <section>
+          <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide opacity-60">
+            Active learned routes
+          </h2>
+          <ul className="flex flex-col gap-1">
+            {overrideEntries.map(([intent, o]) => (
+              <li
+                key={intent}
+                className="flex items-center justify-between gap-2 rounded border border-[var(--color-border)] bg-base-200 px-3 py-1.5 text-sm"
+              >
+                <span className="min-w-0 truncate">
+                  <span className="badge badge-outline badge-sm mr-1.5">{intent}</span>→{" "}
+                  <span className="font-mono text-xs">
                     {o.provider}/{o.model}
                   </span>
-                  <IconButton
-                    size="sm"
-                    label={`Remove override for ${intent}`}
-                    onClick={() => remove(intent)}
-                  >
-                    <Icon icon="uil:times" aria-hidden="true" />
-                  </IconButton>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      )}
-    </Nav.Section>
-  );
-}
-
-/** The rail's bell: shows the suggestion count and opens the nav. */
-export function NotificationsRailButton({
-  online,
-  onOpen,
-}: {
-  online: boolean;
-  onOpen: () => void;
-}) {
-  const { insights } = useInsights(online);
-  return (
-    <IconButton label="Notifications" className="relative" onClick={onOpen}>
-      <Icon icon="uil:bell" className="h-5 w-5" aria-hidden="true" />
-      {insights.length > 0 && (
-        <span className="absolute -top-0.5 -right-0.5">
-          <CountBadge count={insights.length} />
-        </span>
-      )}
-    </IconButton>
+                </span>
+                <IconButton
+                  size="sm"
+                  label={`Remove override for ${intent}`}
+                  onClick={() => remove(intent)}
+                >
+                  <Icon icon="uil:trash-alt" aria-hidden="true" />
+                </IconButton>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
   );
 }

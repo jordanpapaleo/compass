@@ -42,8 +42,8 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
           <section>
             <h3 className="font-semibold">1. Add a provider key</h3>
             <p className="text-[var(--color-text-muted)]">
-              Open the <b>Providers</b> panel and paste a key. Free local routing works with no key
-              if you have Ollama running. Gemini has a free tier at{" "}
+              Open <b>Configuration</b> and paste a key under <b>Providers &amp; keys</b>. Free
+              local routing works with no key if you have Ollama running. Gemini has a free tier at{" "}
               <span className="code">aistudio.google.com/apikey</span>.
             </p>
           </section>
@@ -89,9 +89,9 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
           <section>
             <h3 className="font-semibold">4. Tune & watch</h3>
             <p className="text-[var(--color-text-muted)]">
-              <b>Personalization</b> sliders change routing live. <b>Suggestions</b> learns from
-              your history — click Apply to make a pattern automatic. <b>Routing Log</b> shows every
-              decision, why, and what it cost.
+              <b>Personalization</b> sliders (in Configuration) change routing live.{" "}
+              <b>Notifications</b> learns from your history — click Apply to make a pattern
+              automatic. <b>Routing</b> shows every decision, why, and what it cost.
             </p>
           </section>
 

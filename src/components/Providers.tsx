@@ -1,4 +1,5 @@
 import { Icon } from "@iconify/react";
+import { IconButton, StatusDot } from "@jordanpapaleo/voltron-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addCustomProvider,
@@ -60,7 +61,7 @@ export function ProvidersSection({ onChange }: { onChange?: () => void }) {
   };
 
   if (providers === null) {
-    return <p className="text-sm text-[var(--color-text-muted)]">Gateway offline.</p>;
+    return <p className="text-sm text-[var(--color-text-muted)]">Gateway inactive.</p>;
   }
 
   const builtins = providers.filter((p) => !p.custom);
@@ -79,7 +80,6 @@ export function ProvidersSection({ onChange }: { onChange?: () => void }) {
                 setDraft("");
               }}
               onRemove={p.configured ? () => clearProviderKey(p.name).then(refresh) : undefined}
-              editLabel={p.configured ? "Change" : "Add"}
             />
             {editing === p.name ? (
               <KeyInput
@@ -100,7 +100,11 @@ export function ProvidersSection({ onChange }: { onChange?: () => void }) {
         <span className="text-xs font-semibold uppercase text-[var(--color-text-muted)]">
           Custom providers
         </span>
-        <button type="button" className="btn btn-ghost btn-xs ml-auto" onClick={() => setShowAdd((v) => !v)}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-xs ml-auto"
+          onClick={() => setShowAdd((v) => !v)}
+        >
           <Icon icon="uil:plus" /> Add provider
         </button>
       </div>
@@ -114,14 +118,14 @@ export function ProvidersSection({ onChange }: { onChange?: () => void }) {
             >
               <span className="font-medium">{p.label}</span>
               <span className="text-xs text-[var(--color-text-muted)]">{p.models?.join(", ")}</span>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs ml-auto text-error"
-                aria-label={`Remove ${p.name}`}
+              <IconButton
+                size="sm"
+                label={`Remove ${p.label || p.name}`}
+                className="ml-auto hover:text-error"
                 onClick={() => removeCustomProvider(p.name).then(refresh)}
               >
-                <Icon icon="uil:times" />
-              </button>
+                <Icon icon="uil:trash-alt" aria-hidden="true" />
+              </IconButton>
             </li>
           ))}
         </ul>
@@ -144,42 +148,35 @@ export function ProvidersSection({ onChange }: { onChange?: () => void }) {
   );
 }
 
-function ProviderRow({
+/** One built-in provider: name, a status dot with a quiet label, then edit and remove. */
+export function ProviderRow({
   title,
   configured,
   onEdit,
   onRemove,
-  editLabel,
 }: {
   title: string;
   configured: boolean;
   onEdit: () => void;
   onRemove?: () => void;
-  editLabel: string;
 }) {
   return (
     <div className="flex items-center gap-3">
       <span className="flex-1 text-sm font-medium">{title}</span>
-      {configured ? (
-        <span className="badge badge-success badge-sm gap-1">
-          <Icon icon="uil:check" /> configured
-        </span>
-      ) : (
-        <span className="badge badge-ghost badge-sm">not set</span>
-      )}
-      <button type="button" className="btn btn-ghost btn-xs" onClick={onEdit}>
-        {editLabel}
-      </button>
-      {onRemove ? (
-        <button
-          type="button"
-          className="btn btn-ghost btn-xs text-error"
-          aria-label="Remove"
-          onClick={onRemove}
-        >
-          <Icon icon="uil:times" />
-        </button>
-      ) : null}
+      <span className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
+        <StatusDot tone={configured ? "ok" : "neutral"} />
+        {configured ? "Configured" : "Not set"}
+      </span>
+      <span className="flex items-center gap-0.5">
+        <IconButton size="sm" label={configured ? "Edit key" : "Add key"} onClick={onEdit}>
+          <Icon icon={configured ? "uil:pen" : "uil:plus"} aria-hidden="true" />
+        </IconButton>
+        {onRemove ? (
+          <IconButton size="sm" label="Remove key" className="hover:text-error" onClick={onRemove}>
+            <Icon icon="uil:trash-alt" aria-hidden="true" />
+          </IconButton>
+        ) : null}
+      </span>
     </div>
   );
 }
@@ -215,7 +212,12 @@ function KeyInput({
             if (e.key === "Escape") onCancel();
           }}
         />
-        <button type="button" className="btn btn-primary btn-sm" disabled={!value.trim()} onClick={onSave}>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          disabled={!value.trim()}
+          onClick={onSave}
+        >
           Save
         </button>
       </div>
@@ -236,7 +238,10 @@ function AddCustomForm({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const modelList = models.split(",").map((m) => m.trim()).filter(Boolean);
+  const modelList = models
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
 
   const submit = async () => {
     setError(null);
@@ -245,7 +250,12 @@ function AddCustomForm({ onDone }: { onDone: () => void }) {
       Object.entries(tiers).filter(([, v]) => v && modelList.includes(v)),
     );
     const err = await addCustomProvider({
-      id: id.trim() || label.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-"),
+      id:
+        id.trim() ||
+        label
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, "-"),
       label: label.trim() || id.trim(),
       base_url: baseUrl.trim(),
       api_key: apiKey.trim(),

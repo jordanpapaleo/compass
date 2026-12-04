@@ -1,7 +1,8 @@
-import { GATEWAY_URL, type RoutableModel } from "../lib/gateway";
+import { StatusDot } from "@jordanpapaleo/voltron-ui";
+import type { RoutableModel } from "../lib/gateway";
 
 /**
- * Gateway subsection (Configuration card): the full model catalog as toggleable
+ * Routable models (Gateway view): the full model catalog as toggleable
  * chips. Every known model shows, whether or not its provider has a key —
  * models without one are greyed and labelled, so the catalog doubles as a menu
  * of what you'd get by adding that key. Turning a model off drops it from
@@ -18,19 +19,16 @@ export function GatewaySection({
 }) {
   if (!online) {
     return (
-      <div className="text-sm">
-        <p className="text-error">Offline — no gateway on {GATEWAY_URL}</p>
-        <p className="mt-1 text-[var(--color-text-muted)]">
-          Start it with <span className="code">cd gateway && npm run dev</span> or relaunch the app.
-        </p>
-      </div>
+      <p className="text-sm text-[var(--color-text-muted)]">
+        Models appear here while the gateway is active.
+      </p>
     );
   }
 
   if (!models || models.length === 0) {
     return (
       <p className="text-sm text-[var(--color-text-muted)]">
-        No models yet — add a provider key below to populate routing targets.
+        No models yet — add a provider key in Configuration to populate routing targets.
       </p>
     );
   }
@@ -54,11 +52,7 @@ export function GatewaySection({
                 : `${m.provider}/${m.model} — no key for ${m.provider} yet, so this can't be routed to`
             }
           >
-            <span
-              className={`inline-block h-1.5 w-1.5 rounded-full ${
-                m.enabled ? (m.configured ? "bg-success" : "bg-warning") : "bg-base-content/30"
-              }`}
-            />
+            <StatusDot tone={m.enabled ? (m.configured ? "ok" : "warning") : "neutral"} />
             <span className="font-mono text-xs">{m.model}</span>
             {!m.configured && (
               <span className="text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">

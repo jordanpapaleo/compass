@@ -20,8 +20,11 @@ window.matchMedia ??= ((query: string) => ({
 
 import App from "./App";
 import { resetChats } from "./lib/chat";
+import { GATEWAY_URL } from "./lib/gateway";
 import { reportPanelError, usePanelErrors } from "./store/errors";
+import "./lib/icons";
 import { compassLayout, compassRightDock } from "./store/layout";
+import { reloadNav, useNav } from "./store/nav";
 import { useSettingsOpen } from "./store/settings-open";
 import { resetHomeLookup } from "./tools";
 
@@ -64,6 +67,28 @@ function answerPlugins() {
     }
   });
 }
+/** Answers the gateway's HTTP API as if it is running; `routes` maps "METHOD /path" or "/path" to a JSON body. */
+function gatewayOnline(routes: Record<string, unknown> = {}) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const path = url.replace(GATEWAY_URL, "").split("?")[0];
+    const body =
+      path === "/health"
+        ? { status: "ok", service: "compass", providers: [] }
+        : (routes[`${init?.method ?? "GET"} ${path}`] ?? routes[path] ?? {});
+    return { ok: true, status: 200, json: async () => body } as Response;
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const INSIGHT = {
+  id: "i1",
+  severity: "suggestion",
+  title: "Send reviews to Sonnet",
+  detail: "Your review requests succeed more often there.",
+  action: { type: "override", intent: "review", provider: "anthropic", model: "claude-sonnet" },
+};
+
 const calls = (cmd: string) => invoke.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1]);
 
 beforeEach(() => {
@@ -78,6 +103,7 @@ beforeEach(() => {
   );
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
   localStorage.clear();
+  useNav.setState({ view: "gateway" });
   compassLayout.setOpen("left", true);
   compassLayout.setOpen("right", false);
   // Back to the starting dock: one Chat tab (saved the old way, with no chat).
@@ -97,20 +123,173 @@ it("keeps the toolbar to panel toggles and the shared gateway status", async () 
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label")),
   ).toEqual(["Toggle left panel", "Toggle right panel"]);
-  const status = await within(toolbar).findByText(/gateway offline/);
+  const status = await within(toolbar).findByText("Inactive");
   expect(status).toHaveClass("vt-status-pill");
   expect(status.querySelector(".vt-status-error")).toBeInTheDocument();
 });
 
-it("lists notifications in the left nav, and the rail's bell opens the nav", async () => {
+it("says Active in the toolbar while the gateway is running", async () => {
+  gatewayOnline();
+  render(<App />);
+  const toolbar = screen.getByRole("toolbar", { name: "Workspace" });
+  const status = await within(toolbar).findByText("Active");
+  expect(status.querySelector(".vt-status-ok")).toBeInTheDocument();
+  expect(within(toolbar).queryByText(/gateway/i)).not.toBeInTheDocument();
+});
+
+it("the left nav lists Gateway, Notifications, Configuration and Routing as rows", () => {
   render(<App />);
   const nav = screen.getByRole("navigation", { name: "Navigation" });
-  expect(within(nav).getByText("Notifications")).toBeInTheDocument();
-  expect(await within(nav).findByText("You're all caught up.")).toBeInTheDocument();
+  const rows = within(nav)
+    .getAllByRole("button")
+    .filter((b) => b.classList.contains("vt-nav-row"));
+  expect(rows.map((r) => r.textContent)).toEqual([
+    "Gateway",
+    "Notifications0",
+    "Configuration",
+    "Routing",
+  ]);
+  // Helm's and Judgement's row: a 16px uil icon, then the label.
+  for (const row of rows) expect(row.querySelector("svg.h-4.w-4")).not.toBeNull();
+  expect(within(nav).getByRole("button", { name: "Gateway" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
+it("each nav row opens its own view in the main panel, and the choice is saved", async () => {
+  render(<App />);
+  const nav = screen.getByRole("navigation", { name: "Navigation" });
+  expect(screen.getByRole("region", { name: "Gateway" })).toBeInTheDocument();
+
+  await userEvent.click(within(nav).getByRole("button", { name: /^Notifications/ }));
+  expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent(
+    "You're all caught up.",
+  );
+
+  await userEvent.click(within(nav).getByRole("button", { name: "Configuration" }));
+  const config = screen.getByRole("region", { name: "Configuration" });
+  expect(within(config).getByRole("region", { name: "Providers & keys" })).toBeInTheDocument();
+  expect(within(config).getByRole("region", { name: "Personalization" })).toBeInTheDocument();
+  expect(within(config).queryByText("Routing log")).not.toBeInTheDocument();
+
+  await userEvent.click(within(nav).getByRole("button", { name: "Routing" }));
+  const routing = screen.getByRole("region", { name: "Routing" });
+  expect(within(routing).getByRole("region", { name: "Routing log" })).toBeInTheDocument();
+  expect(within(nav).getByRole("button", { name: "Routing" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(localStorage.getItem("compass.nav")).toBe("routing");
+
+  // Reopening the app returns to the saved view.
+  useNav.setState({ view: "gateway" });
+  reloadNav();
+  expect(useNav.getState().view).toBe("routing");
+});
+
+it("notifications show in the main panel with Apply; the nav row shows only the count", async () => {
+  const fetchMock = gatewayOnline({ "/v1/insights": { insights: [INSIGHT], overrides: {} } });
+  render(<App />);
+  const nav = screen.getByRole("navigation", { name: "Navigation" });
+  const row = await within(nav).findByRole("button", { name: "Notifications1" });
+  expect(within(row).getByText("1")).toHaveClass("text-primary");
+  expect(within(nav).queryByText(INSIGHT.title)).not.toBeInTheDocument();
+
+  await userEvent.click(row);
+  const pane = screen.getByRole("region", { name: "Notifications" });
+  expect(await within(pane).findByText(INSIGHT.title)).toBeInTheDocument();
+  await userEvent.click(within(pane).getByRole("button", { name: "Apply" }));
+  const post = fetchMock.mock.calls.find(
+    ([url, init]) => url === `${GATEWAY_URL}/v1/overrides` && init?.method === "POST",
+  );
+  expect(JSON.parse(String(post?.[1]?.body))).toEqual({ ...INSIGHT.action, source: "learned" });
+});
+
+it("the Gateway view shows the status dot and the routable models", async () => {
+  gatewayOnline({
+    "/v1/models": {
+      models: [
+        { model: "claude-sonnet", provider: "anthropic", enabled: true, configured: true },
+        { model: "gpt-5", provider: "openai", enabled: true, configured: false },
+      ],
+    },
+  });
+  render(<App />);
+  const pane = screen.getByRole("region", { name: "Gateway" });
+  const status = within(pane).getByRole("region", { name: "Status" });
+  await within(status).findByText("Active");
+  expect(status.querySelector(".vt-status-dot.vt-status-ok")).toBeInTheDocument();
+  const models = within(pane).getByRole("region", { name: "Routable models" });
+  expect(await within(models).findByText("claude-sonnet")).toBeInTheDocument();
+  expect(within(models).getByText(/1 of 1 routable/)).toBeInTheDocument();
+  expect(models.querySelectorAll(".vt-status-dot")).toHaveLength(2);
+  // Providers and Personalization moved to Configuration.
+  expect(within(pane).queryByText("Providers & keys")).not.toBeInTheDocument();
+});
+
+it("the Routing view marks each request's status with a dot", async () => {
+  gatewayOnline({
+    "/v1/routing-log": {
+      entries: [
+        {
+          id: "r1",
+          ts: "2026-12-03T09:00:00Z",
+          intent: "review",
+          intent_source: "detected",
+          provider: "anthropic",
+          model: "claude-sonnet",
+          rule: "intent",
+          reason: ["review intent"],
+          status: "ok",
+          latency_ms: 120,
+          input_tokens: 10,
+          output_tokens: 20,
+          cost_usd: 0.001,
+          stream: false,
+        },
+        {
+          id: "r2",
+          ts: "2026-12-03T09:01:00Z",
+          intent: "code",
+          intent_source: "detected",
+          provider: "openai",
+          model: "gpt-5",
+          rule: "intent",
+          reason: ["code intent"],
+          status: "error",
+          error: "rate limited",
+          latency_ms: 80,
+          input_tokens: null,
+          output_tokens: null,
+          cost_usd: null,
+          stream: false,
+        },
+      ],
+    },
+  });
+  act(() => useNav.getState().setView("routing"));
+  render(<App />);
+  const log = screen.getByRole("region", { name: "Routing log" });
+  await within(log).findByText("claude-sonnet");
+  expect(log.querySelector(".vt-status-dot.vt-status-ok")).toBeInTheDocument();
+  expect(log.querySelector(".vt-status-dot.vt-status-error")).toBeInTheDocument();
+  expect(log.querySelector(".badge-success, .badge-error")).toBeNull();
+});
+
+it("the collapsed rail has one icon per view, and switches views", async () => {
+  render(<App />);
   await userEvent.click(screen.getByRole("button", { name: "Toggle left panel" }));
   const rail = screen.getByRole("navigation", { name: "Navigation rail" });
-  await userEvent.click(within(rail).getByRole("button", { name: "Notifications" }));
-  expect(screen.getByRole("navigation", { name: "Navigation" })).toBeInTheDocument();
+  for (const name of ["Gateway", "Notifications", "Configuration", "Routing"]) {
+    expect(within(rail).getByRole("button", { name })).toBeInTheDocument();
+  }
+  await userEvent.click(within(rail).getByRole("button", { name: "Configuration" }));
+  expect(screen.getByRole("region", { name: "Configuration" })).toBeInTheDocument();
+  expect(within(rail).getByRole("button", { name: "Configuration" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 it("has Settings in the left panel and on its rail, which stays when narrow", async () => {
@@ -253,10 +432,12 @@ it("shows the app name at the top of the left nav", () => {
   expect(within(nav).getByText("Compass")).toHaveClass("font-semibold", "px-2", "py-2");
 });
 
-it("shows the gateway console as one pane with its actions off", async () => {
+it("shows the main area as one pane titled after the view, with its actions off", async () => {
   render(<App />);
   const pane = screen.getByRole("region", { name: "Gateway" });
-  expect(await within(pane).findByText("offline")).toBeInTheDocument();
+  expect(await within(pane).findByText("Inactive")).toBeInTheDocument();
+  const header = pane.querySelector("header");
+  expect(header).not.toHaveTextContent(/online|offline/);
   for (const name of ["Split right", "Split down", "Expand pane", "Close pane"]) {
     expect(within(pane).getByRole("button", { name })).toBeDisabled();
   }

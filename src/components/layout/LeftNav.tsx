@@ -1,27 +1,50 @@
-// The left side: the Compass title, Notifications, and Settings in the
-// footer; collapsed, the rail keeps the bell and Settings.
+// The left side, built like Helm's and Judgement's: the Compass title, then
+// one row per view (Gateway, Notifications with its count, Configuration,
+// Routing), Settings in the footer. Collapsed, the rail keeps one icon per view.
 import { Icon } from "@iconify/react";
-import { IconRail, Nav, SettingsButton } from "@jordanpapaleo/voltron-ui";
-import { NotificationsRailButton, NotificationsSection } from "../Notifications";
+import { IconButton, IconRail, Nav, SettingsButton } from "@jordanpapaleo/voltron-ui";
+import { type NavView, useNav } from "../../store/nav";
+
+export const NAV_ITEMS: { id: NavView; label: string; icon: string }[] = [
+  { id: "gateway", label: "Gateway", icon: "uil:server" },
+  { id: "notifications", label: "Notifications", icon: "uil:bell" },
+  { id: "configuration", label: "Configuration", icon: "uil:sliders-v-alt" },
+  { id: "routing", label: "Routing", icon: "uil:directions" },
+];
 
 interface LeftSideProps {
-  online: boolean;
+  /** How many notifications are waiting. */
+  notificationCount: number;
   onOpenSettings: () => void;
 }
 
-export function LeftNav({ online, onOpenSettings }: LeftSideProps) {
+const count = (n: number) => (
+  <span className={`text-xs ${n > 0 ? "text-primary" : "opacity-40"}`}>{n}</span>
+);
+
+export function LeftNav({ notificationCount, onOpenSettings }: LeftSideProps) {
+  const { view, setView } = useNav();
   return (
-    <Nav label="Navigation">
+    <Nav label="Navigation" className="min-w-0 overflow-hidden">
       <Nav.Header>
         <Nav.Title
           icon={<Icon icon="uil:compass" className="h-5 w-5 text-primary" aria-hidden="true" />}
         >
           Compass
         </Nav.Title>
+        {NAV_ITEMS.map((item) => (
+          <Nav.Row
+            key={item.id}
+            current={view === item.id}
+            onClick={() => setView(item.id)}
+            icon={<Icon icon={item.icon} className="h-4 w-4 shrink-0" aria-hidden="true" />}
+            trailing={item.id === "notifications" ? count(notificationCount) : undefined}
+          >
+            {item.label}
+          </Nav.Row>
+        ))}
       </Nav.Header>
-      <Nav.Body>
-        <NotificationsSection online={online} />
-      </Nav.Body>
+      <div className="min-h-0 flex-1" />
       <Nav.Footer>
         <SettingsButton onClick={onOpenSettings} />
       </Nav.Footer>
@@ -29,14 +52,35 @@ export function LeftNav({ online, onOpenSettings }: LeftSideProps) {
   );
 }
 
-export function LeftRail({
-  online,
-  onOpenSettings,
-  onExpand,
-}: LeftSideProps & { onExpand: () => void }) {
+/** The closed state: one icon per view, Settings at the bottom. */
+export function LeftRail({ notificationCount, onOpenSettings }: LeftSideProps) {
+  const { view, setView } = useNav();
   return (
     <IconRail>
-      <NotificationsRailButton online={online} onOpen={onExpand} />
+      {NAV_ITEMS.map((item) => {
+        const current = view === item.id;
+        const badge = item.id === "notifications" && notificationCount > 0;
+        return (
+          <IconButton
+            key={item.id}
+            label={item.label}
+            title={
+              item.id === "notifications" ? `${item.label} (${notificationCount})` : item.label
+            }
+            aria-current={current ? "page" : undefined}
+            onClick={() => setView(item.id)}
+            className={`relative ${current ? "text-primary" : ""}`}
+          >
+            <Icon icon={item.icon} className="h-5 w-5" aria-hidden="true" />
+            {badge && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1 right-1 h-2 w-2 rounded-full bg-primary"
+              />
+            )}
+          </IconButton>
+        );
+      })}
       <IconRail.Spacer />
       <SettingsButton onClick={onOpenSettings} />
     </IconRail>

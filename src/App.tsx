@@ -1,3 +1,4 @@
+import { Icon } from "@iconify/react";
 import {
   AppFrame,
   Dock,
@@ -14,18 +15,20 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import { Configuration } from "./components/Configuration";
+import { ConfigurationView } from "./components/Configuration";
+import { GatewayView } from "./components/GatewayView";
 import { HelpModal } from "./components/HelpModal";
-import { LeftNav, LeftRail } from "./components/layout/LeftNav";
+import { LeftNav, LeftRail, NAV_ITEMS } from "./components/layout/LeftNav";
+import { NotificationsView, useInsights } from "./components/Notifications";
 import { PanelErrorBanner } from "./components/PanelErrorBanner";
 import { RoutingLog } from "./components/RoutingLog";
 import { SettingsModal } from "./components/settings/SettingsModal";
 import { fetchHealth } from "./lib/gateway";
+import { GATEWAY_LABEL, GATEWAY_TONE, type GatewayState } from "./lib/gateway-status";
 import { compassLayout, compassPanes, compassRightDock } from "./store/layout";
+import { useNav } from "./store/nav";
 import { closeSettings, openSettings, useSettingsOpen } from "./store/settings-open";
 import { COMPASS_TOOL_CONFIG, useCompassTools } from "./tools";
-
-type GatewayState = "connecting" | "online" | "offline";
 
 // Tauri v2 injects this; absent in the plain browser dashboard.
 const IN_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -38,6 +41,7 @@ export default function App() {
   const settingsOpen = useSettingsOpen((s) => s.open);
   const settingsSection = useSettingsOpen((s) => s.section);
   const tools = useCompassTools();
+  const view = useNav((s) => s.view);
 
   // Poll gateway liveness.
   useEffect(() => {
@@ -85,6 +89,9 @@ export default function App() {
   };
 
   const online = gateway === "online";
+  const insights = useInsights(online);
+  const notificationCount = insights.insights.length;
+  const current = NAV_ITEMS.find((item) => item.id === view) ?? NAV_ITEMS[0];
 
   return (
     <AppFrame collapseBelow={900}>
@@ -105,26 +112,32 @@ export default function App() {
         <SidePanel
           {...layout.panel("left")}
           collapsed={
-            <LeftRail
-              online={online}
-              onOpenSettings={() => openSettings()}
-              onExpand={() => compassLayout.setOpen("left", true)}
-            />
+            <LeftRail notificationCount={notificationCount} onOpenSettings={() => openSettings()} />
           }
         >
-          <LeftNav online={online} onOpenSettings={() => openSettings()} />
+          <LeftNav notificationCount={notificationCount} onOpenSettings={() => openSettings()} />
         </SidePanel>
         <Main className="p-1">
           <PaneWorkspace layout={compassPanes}>
             {() => (
-              <Pane title="Gateway" context={gateway === "connecting" ? "connecting…" : gateway}>
+              <Pane
+                title={current.label}
+                icon={<Icon icon={current.icon} className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
                 <div className="min-h-0 flex-1 overflow-y-auto p-6">
-                  <div className="flex flex-col gap-4">
-                    <div id="configuration" className="scroll-mt-6">
-                      <Configuration online={online} />
-                    </div>
+                  {view === "gateway" ? (
+                    <GatewayView
+                      state={gateway}
+                      busy={toggling}
+                      onToggle={IN_TAURI ? () => void toggleGateway() : undefined}
+                    />
+                  ) : view === "notifications" ? (
+                    <NotificationsView {...insights} />
+                  ) : view === "configuration" ? (
+                    <ConfigurationView online={online} />
+                  ) : (
                     <RoutingLog />
-                  </div>
+                  )}
                 </div>
               </Pane>
             )}
@@ -145,13 +158,6 @@ export default function App() {
     </AppFrame>
   );
 }
-
-const GATEWAY_TONE = { online: "ok", offline: "error", connecting: "busy" } as const;
-const GATEWAY_LABEL = {
-  online: "gateway online",
-  offline: "gateway offline",
-  connecting: "connecting…",
-} as const;
 
 /** The gateway's state as the shared toolbar status; in the app it starts/stops the gateway. */
 function GatewayBadge({
