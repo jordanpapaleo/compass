@@ -47,6 +47,8 @@ planning, architecture, summarization, documentation, brainstorming, search, cha
 | `POST /v1/chat/completions` | OpenAI-compatible, routed + executed (+SSE) |
 | `POST /v1/route` | Dry run — returns the routing decision only (works keyless) |
 | `GET /v1/routing-log?limit=N` | Recent routing history (feeds the dashboard) |
+| `POST /v1/messages`, `POST /anthropic/v1/messages` | Anthropic protocol (Claude Code): routes among Claude models, proxies raw (+SSE, usage logged) |
+| `GET /anthropic/v1/models` | Anthropic-format list for chat clients: `compass/auto`, then enabled Claude models (empty without an Anthropic key) |
 | `GET /health` | Liveness + which providers have keys |
 
 ## Where things live

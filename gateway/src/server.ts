@@ -6,12 +6,20 @@
  *   POST /v1/chat/completions  — OpenAI-compatible; routes + executes (+SSE)
  *   POST /v1/route             — dry run: returns the RoutingDecision only
  *   GET  /v1/routing-log       — recent routing history (dashboard feed)
+ *   POST /v1/messages          — Anthropic protocol (Claude Code), Claude models
+ *   POST /anthropic/v1/messages, GET /anthropic/v1/models
+ *                              — the same, plus its model list, for the app's chats
  */
 
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { cors } from "hono/cors";
 import { ulid } from "ulid";
-import { anthropicToText, pickAnthropicModel } from "./anthropicProxy.ts";
+import {
+  anthropicModelListing,
+  anthropicToText,
+  pickAnthropicModel,
+  usageTap,
+} from "./anthropicProxy.ts";
 import { costUSD } from "./config.ts";
 import { getGitContext, type GitContext } from "./context/git.ts";
 import { appendLog, avgLatencyByProvider, readLog } from "./log.ts";
@@ -270,7 +278,10 @@ export function createApp(): Hono {
   // Anthropic-compatible endpoint — lets Claude Code route through Compass.
   // Routes among Claude models by intent, then proxies raw to Anthropic
   // (full tool/thinking/streaming fidelity). See anthropicProxy.ts.
-  app.post("/v1/messages", async (c) => {
+  // Served at /v1/messages and under /anthropic, whose /anthropic/v1/models
+  // lists what it runs — the app's built-in "Compass gateway" chat connection
+  // (Claude Code with ANTHROPIC_BASE_URL=http://localhost:4000/anthropic).
+  const messages = async (c: Context) => {
     const body = (await c.req.json().catch(() => null)) as
       | { model?: string; messages?: Array<{ role: string; content: unknown }>; system?: unknown; stream?: boolean; anthropic_version?: string }
       | null;
@@ -324,7 +335,12 @@ export function createApp(): Hono {
         headers: {
           "content-type": "application/json",
           "x-api-key": process.env.ANTHROPIC_API_KEY ?? "",
-          "anthropic-version": body.anthropic_version ?? "2023-06-01",
+          "anthropic-version":
+            c.req.header("anthropic-version") ?? body.anthropic_version ?? "2023-06-01",
+          // Claude Code's betas (thinking, context management, …) must reach Anthropic.
+          ...(c.req.header("anthropic-beta")
+            ? { "anthropic-beta": c.req.header("anthropic-beta") }
+            : {}),
         },
         body: JSON.stringify({ ...body, model }),
       });
@@ -342,16 +358,44 @@ export function createApp(): Hono {
     }
 
     if (body.stream) {
-      // Pass the SSE stream straight through (tools/thinking preserved).
-      await logRequest(id, eff, {
-        status: upstream.ok ? "ok" : "error",
-        ...(upstream.ok ? {} : { error: `anthropic ${upstream.status}` }),
-        latencyMs: Math.round(performance.now() - started),
-        stream: true,
-        git,
-        prefs,
-      });
-      return new Response(upstream.body, {
+      // Pass the SSE stream straight through (tools/thinking preserved),
+      // logging when it ends so the entry carries its usage and cost.
+      if (!upstream.ok || !upstream.body) {
+        await logRequest(id, eff, {
+          status: "error",
+          error: `anthropic ${upstream.status}`,
+          latencyMs: Math.round(performance.now() - started),
+          stream: true,
+          git,
+          prefs,
+        });
+        return new Response(upstream.body, {
+          status: upstream.status,
+          headers: { "content-type": upstream.headers.get("content-type") ?? "application/json" },
+        });
+      }
+      const tapped = upstream.body.pipeThrough(
+        usageTap((usage) =>
+          logRequest(id, eff, {
+            status: "ok",
+            latencyMs: Math.round(performance.now() - started),
+            ...(usage
+              ? {
+                  result: {
+                    text: "",
+                    finishReason: usage.stopReason ?? "end_turn",
+                    inputTokens: usage.inputTokens,
+                    outputTokens: usage.outputTokens,
+                  },
+                }
+              : {}),
+            stream: true,
+            git,
+            prefs,
+          }),
+        ),
+      );
+      return new Response(tapped, {
         status: upstream.status,
         headers: { "content-type": "text/event-stream", "cache-control": "no-cache" },
       });
@@ -383,7 +427,15 @@ export function createApp(): Hono {
       prefs,
     });
     return c.json(json ?? {}, upstream.status as 200);
-  });
+  };
+  app.post("/v1/messages", messages);
+  app.post("/anthropic/v1/messages", messages);
+  app.get("/anthropic/v1/models", async (c) =>
+    c.json(
+      anthropicModelListing(await routableModels(), Boolean(getAdapter("anthropic")?.available())),
+    ),
+  );
+
 
   app.post("/v1/chat/completions", async (c) => {
     const parsed = validate(await c.req.json().catch(() => null));

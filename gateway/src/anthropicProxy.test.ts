@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { anthropicToText, pickAnthropicModel } from "./anthropicProxy.ts";
+import { describe, expect, it, vi } from "vitest";
+import { anthropicToText, pickAnthropicModel, usageTap } from "./anthropicProxy.ts";
 import type { RoutingDecision } from "./types.ts";
 
 const base: RoutingDecision = {
@@ -51,5 +51,52 @@ describe("pickAnthropicModel", () => {
 
   it("defaults to balanced when tier is absent", () => {
     expect(pickAnthropicModel({ ...base, tier: undefined })).toBe("claude-sonnet-5");
+  });
+});
+
+describe("usageTap", () => {
+  const enc = new TextEncoder();
+  const start =
+    'data: {"type":"message_start","message":{"usage":{"input_tokens":50,"output_tokens":1}}}\n\n';
+
+  it("reports usage once a stream ends, even split mid-line", async () => {
+    let got: unknown = "not called";
+    const tap = usageTap(async (u) => {
+      got = u;
+    });
+    const out = new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(enc.encode(start.slice(0, 30)));
+          c.enqueue(enc.encode(start.slice(30)));
+          c.enqueue(
+            enc.encode('data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},'),
+          );
+          c.enqueue(enc.encode('"usage":{"output_tokens":42}}\n\n'));
+          c.close();
+        },
+      }).pipeThrough(tap),
+    );
+    expect(await out.text()).toContain("message_delta");
+    expect(got).toEqual({ inputTokens: 50, outputTokens: 42, stopReason: "tool_use" });
+  });
+
+  it("still reports when the client stops reading (a stopped chat)", async () => {
+    let got: unknown = "not called";
+    const tap = usageTap(async (u) => {
+      got = u;
+    });
+    const reader = new ReadableStream({
+      start(c) {
+        c.enqueue(enc.encode(start));
+      },
+    })
+      .pipeThrough(tap)
+      .getReader();
+    await reader.read();
+    await reader.cancel();
+    await vi.waitFor(() =>
+      expect(got).toEqual({ inputTokens: 50, outputTokens: 1, stopReason: null }),
+    );
   });
 });

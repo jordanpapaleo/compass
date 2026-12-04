@@ -62,3 +62,112 @@ export function pickAnthropicModel(decision: RoutingDecision): string {
   // Intent-routed to a non-Anthropic provider: use the Claude model for that tier.
   return TIER_MODELS.anthropic[decision.tier ?? "balanced"];
 }
+
+/** The model id that asks Compass to route by intent. */
+export const AUTO_MODEL = "compass/auto";
+
+/** "claude-opus-4-8" → "Claude Opus 4.8". */
+export function claudeDisplayName(id: string): string {
+  const words = id.split("-");
+  const firstNum = words.findIndex((w) => /^\d+$/.test(w));
+  const name = (firstNum < 0 ? words : words.slice(0, firstNum)).map(
+    (w) => w.charAt(0).toUpperCase() + w.slice(1),
+  );
+  const version = firstNum < 0 ? [] : [words.slice(firstNum).join(".")];
+  return [...name, ...version].join(" ");
+}
+
+/**
+ * The Anthropic-format model list (`GET /anthropic/v1/models`): the routed
+ * choice first, then every enabled Claude model — the only models this
+ * endpoint can run. Empty while Compass has no Anthropic key, so a client
+ * offers nothing that would fail.
+ */
+export function anthropicModelListing(
+  models: Array<{ model: string; provider: string; enabled: boolean }>,
+  anthropicConfigured: boolean,
+) {
+  const data = !anthropicConfigured
+    ? []
+    : [
+        { type: "model", id: AUTO_MODEL, display_name: "Auto (Compass routes by intent)" },
+        ...models
+          .filter((m) => m.provider === "anthropic" && m.enabled)
+          .map((m) => ({ type: "model", id: m.model, display_name: claudeDisplayName(m.model) })),
+      ];
+  return {
+    data,
+    has_more: false,
+    first_id: data[0]?.id ?? null,
+    last_id: data.at(-1)?.id ?? null,
+  };
+}
+
+export interface StreamUsage {
+  inputTokens: number;
+  outputTokens: number;
+  stopReason: string | null;
+}
+
+/**
+ * Passes an Anthropic SSE stream through unchanged while reading its usage
+ * (`message_start` carries input tokens, `message_delta` the running output
+ * count). `onDone` runs once when the stream ends or the client stops
+ * reading, with null when no usage came.
+ */
+export function usageTap(
+  onDone: (usage: StreamUsage | null) => Promise<void>,
+): TransformStream<Uint8Array, Uint8Array> {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let usage: StreamUsage | null = null;
+  let done = false;
+  const finish = async () => {
+    if (done) return;
+    done = true;
+    await onDone(usage);
+  };
+  const read = (line: string) => {
+    if (!line.startsWith("data:")) return;
+    let event: {
+      type?: string;
+      message?: { usage?: { input_tokens?: number; output_tokens?: number } };
+      usage?: { output_tokens?: number };
+      delta?: { stop_reason?: string | null };
+    };
+    try {
+      event = JSON.parse(line.slice(5).trim());
+    } catch {
+      return;
+    }
+    if (event.type === "message_start" && event.message?.usage) {
+      usage = {
+        inputTokens: event.message.usage.input_tokens ?? 0,
+        outputTokens: event.message.usage.output_tokens ?? 0,
+        stopReason: null,
+      };
+    } else if (event.type === "message_delta" && usage) {
+      if (typeof event.usage?.output_tokens === "number")
+        usage.outputTokens = event.usage.output_tokens;
+      if (event.delta?.stop_reason) usage.stopReason = event.delta.stop_reason;
+    }
+  };
+  return new TransformStream({
+    transform(chunk, controller) {
+      controller.enqueue(chunk);
+      buffer += decoder.decode(chunk, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) read(line.trimEnd());
+    },
+    async flush() {
+      buffer += decoder.decode();
+      if (buffer) read(buffer.trimEnd());
+      await finish();
+    },
+    // The client stopped reading (a stopped chat): log what was used so far.
+    async cancel() {
+      await finish();
+    },
+  });
+}

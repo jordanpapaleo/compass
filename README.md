@@ -199,7 +199,9 @@ compass/
 ```
 
 Endpoints: `POST /v1/chat/completions` (OpenAI-compatible, routed + executed),
-`POST /v1/messages` (Anthropic-compatible, for Claude Code), `POST /v1/route` (dry-run
+`POST /v1/messages` (Anthropic-compatible, for Claude Code; also at
+`/anthropic/v1/messages` with `GET /anthropic/v1/models` listing `compass/auto` and the
+enabled Claude models), `POST /v1/route` (dry-run
 decision, works without keys), `GET|PUT|DELETE /v1/providers`,
 `GET|POST|DELETE /v1/custom-providers`, `GET /v1/routing-log`, `GET /v1/insights`,
 `GET|PUT /v1/preferences`, `GET|POST|DELETE /v1/overrides`, `GET /health`.
@@ -243,6 +245,10 @@ Most of the original roadmap shipped:
 - ✅ **Add any custom OpenAI-compatible provider** — no release needed.
 - ✅ **Anthropic-compatible endpoint** — Claude Code routes through Compass (`/v1/messages`).
 - ✅ **Built-in chat panel** — use Compass directly in the dashboard.
+- ✅ **"Compass gateway" chat connection** — built in to Settings › Models and the chat
+  model picker: Claude Code chats on `Auto` or a Claude model go through the gateway
+  (`http://localhost:4000/anthropic`), so they land in the Routing log with their cost.
+  While the gateway is down, Models says so and the picker leaves it out.
 - ✅ **Cross-provider failover** — retry the next provider on error (streaming + non-streaming).
 - ✅ **Custom-provider auto-routing** — assign a custom provider to a tier.
 - ✅ **Packaged desktop app** — self-contained `Compass.app` with a bundled gateway sidecar.

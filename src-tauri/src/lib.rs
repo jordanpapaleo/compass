@@ -1,4 +1,7 @@
+mod chat_connection;
+
 use std::process::{Child, Command};
+use std::sync::Arc;
 use std::sync::Mutex;
 use tauri::menu::{
     AboutMetadataBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder,
@@ -86,7 +89,10 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_voltron_terminal::init())
-        .plugin(tauri_plugin_voltron_chat::init())
+        // Compass's chats also get the built-in "Compass gateway" connection.
+        .plugin(tauri_plugin_voltron_chat::init_with(Arc::new(
+            chat_connection::CompassChatHooks,
+        )))
         .invoke_handler(tauri::generate_handler![
             gateway_status,
             gateway_start,
