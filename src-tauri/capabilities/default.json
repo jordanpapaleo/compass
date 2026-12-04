@@ -13,6 +13,9 @@
     "store:allow-load",
     "dialog:allow-open",
     "dialog:allow-confirm",
+    "dialog:allow-message",
+    "opener:allow-open-url",
+    "voltron-chat:default",
     "voltron-terminal:default"
   ]
 }

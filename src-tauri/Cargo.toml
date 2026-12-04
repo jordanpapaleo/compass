@@ -24,5 +24,7 @@ tauri-plugin-store = "2"
 tauri-plugin-dialog = "2"
 # Voltron UI's shared terminal (linked checkout while developing; a git tag at release).
 tauri-plugin-voltron-terminal = { path = "../../voltron-ui/crates/tauri-plugin-voltron-terminal" }
+# Voltron UI's shared chat engine; its `--voltron-chat-mcp` mode is handled first in main.
+tauri-plugin-voltron-chat = { path = "../../voltron-ui/crates/tauri-plugin-voltron-chat" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

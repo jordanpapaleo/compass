@@ -14,26 +14,21 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import { create } from "zustand";
 import { Configuration } from "./components/Configuration";
 import { HelpModal } from "./components/HelpModal";
 import { LeftNav, LeftRail } from "./components/layout/LeftNav";
+import { PanelErrorBanner } from "./components/PanelErrorBanner";
 import { RoutingLog } from "./components/RoutingLog";
 import { SettingsModal } from "./components/settings/SettingsModal";
 import { fetchHealth } from "./lib/gateway";
 import { compassLayout, compassPanes, compassRightDock } from "./store/layout";
-import { COMPASS_TOOL_CONFIG, COMPASS_TOOLS } from "./tools";
+import { closeSettings, openSettings, useSettingsOpen } from "./store/settings-open";
+import { COMPASS_TOOL_CONFIG, useCompassTools } from "./tools";
 
 type GatewayState = "connecting" | "online" | "offline";
 
 // Tauri v2 injects this; absent in the plain browser dashboard.
 const IN_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-
-/** Whether the Settings window is open (native menu, nav and rail open it). */
-const useSettingsOpen = create<{ open: boolean }>(() => ({ open: false }));
-function openSettings() {
-  useSettingsOpen.setState({ open: true });
-}
 
 export default function App() {
   const [gateway, setGateway] = useState<GatewayState>("connecting");
@@ -41,6 +36,8 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false);
   const [toggling, setToggling] = useState(false);
   const settingsOpen = useSettingsOpen((s) => s.open);
+  const settingsSection = useSettingsOpen((s) => s.section);
+  const tools = useCompassTools();
 
   // Poll gateway liveness.
   useEffect(() => {
@@ -66,7 +63,7 @@ export default function App() {
     if (!IN_TAURI) return;
     const uns = [
       listen("show-help", () => setShowHelp(true)),
-      listen("open-settings", openSettings),
+      listen("open-settings", () => openSettings()),
     ];
     return () => {
       Promise.all(uns).then((fns) => {
@@ -110,12 +107,12 @@ export default function App() {
           collapsed={
             <LeftRail
               online={online}
-              onOpenSettings={openSettings}
+              onOpenSettings={() => openSettings()}
               onExpand={() => compassLayout.setOpen("left", true)}
             />
           }
         >
-          <LeftNav online={online} onOpenSettings={openSettings} />
+          <LeftNav online={online} onOpenSettings={() => openSettings()} />
         </SidePanel>
         <Main className="p-1">
           <PaneWorkspace layout={compassPanes}>
@@ -135,16 +132,16 @@ export default function App() {
         </Main>
         <SidePanel {...layout.panel("right")}>
           <div className="flex h-full min-h-0 flex-col p-1">
-            <Dock
-              dock={compassRightDock}
-              tools={toolsFor("right", COMPASS_TOOLS, COMPASS_TOOL_CONFIG)}
-            />
+            <Dock dock={compassRightDock} tools={toolsFor("right", tools, COMPASS_TOOL_CONFIG)} />
           </div>
         </SidePanel>
       </AppFrame.Body>
 
       {showHelp ? <HelpModal onClose={() => setShowHelp(false)} /> : null}
-      {settingsOpen && <SettingsModal onClose={() => useSettingsOpen.setState({ open: false })} />}
+      <PanelErrorBanner />
+      {settingsOpen && (
+        <SettingsModal defaultSection={settingsSection ?? undefined} onClose={closeSettings} />
+      )}
     </AppFrame>
   );
 }
