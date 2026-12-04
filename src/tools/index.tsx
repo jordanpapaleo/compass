@@ -10,9 +10,11 @@ import { chatBackend, chatStore } from "../lib/chat";
 import { terminalBackend } from "../lib/terminal";
 import { reportPanelError } from "../store/errors";
 import { openSettings } from "../store/settings-open";
+import { LEFT_TOOL_IDS } from "./left";
 
 /** Which tools may go in which region, in "+" order. */
 export const COMPASS_TOOL_CONFIG: ToolConfig = {
+  left: LEFT_TOOL_IDS,
   right: ["chat", "terminal"],
 };
 

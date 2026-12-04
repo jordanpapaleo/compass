@@ -23,10 +23,13 @@ import { resetChats } from "./lib/chat";
 import { GATEWAY_URL } from "./lib/gateway";
 import { reportPanelError, usePanelErrors } from "./store/errors";
 import "./lib/icons";
-import { compassLayout, compassRightDock } from "./store/layout";
+import { compassLayout, compassLeftDock, compassRightDock } from "./store/layout";
 import { reloadNav, useNav } from "./store/nav";
 import { useSettingsOpen } from "./store/settings-open";
 import { resetHomeLookup } from "./tools";
+
+/** The right panel, where "+" adds Chat and Terminal (the left dock has its own). */
+const rightPanel = () => within(document.getElementById("vt-panel-right") as HTMLElement);
 
 const CHAT = {
   id: "c1",
@@ -277,7 +280,7 @@ it("the Routing view marks each request's status with a dot", async () => {
   expect(log.querySelector(".badge-success, .badge-error")).toBeNull();
 });
 
-it("the collapsed rail has one icon per view, and switches views", async () => {
+it("the collapsed rail has one icon per view; a click reopens the panel on that view", async () => {
   render(<App />);
   await userEvent.click(screen.getByRole("button", { name: "Toggle left panel" }));
   const rail = screen.getByRole("navigation", { name: "Navigation rail" });
@@ -286,32 +289,53 @@ it("the collapsed rail has one icon per view, and switches views", async () => {
   }
   await userEvent.click(within(rail).getByRole("button", { name: "Configuration" }));
   expect(screen.getByRole("region", { name: "Configuration" })).toBeInTheDocument();
-  expect(within(rail).getByRole("button", { name: "Configuration" })).toHaveAttribute(
+  expect(screen.queryByRole("navigation", { name: "Navigation rail" })).not.toBeInTheDocument();
+  const nav = screen.getByRole("navigation", { name: "Navigation" });
+  expect(within(nav).getByRole("button", { name: "Configuration" })).toHaveAttribute(
     "aria-current",
     "page",
   );
 });
 
-it("has Settings in the left panel and on its rail, which stays when narrow", async () => {
+it("a rail click focuses the Nav window when the panel reopens", async () => {
+  render(<App />);
+  compassLeftDock.activateTab("header");
+  await userEvent.click(screen.getByRole("button", { name: "Toggle left panel" }));
+  const rail = screen.getByRole("navigation", { name: "Navigation rail" });
+  await userEvent.click(within(rail).getByRole("button", { name: "Routing" }));
+  const { layout, groups } = compassLeftDock.getState();
+  expect(groups[layout.activeId].tabs[0].tool).toBe("nav");
+});
+
+it("has Settings in the left panel and on its rail, which shows only while the panel is closed", async () => {
   render(<App />);
   const nav = screen.getByRole("navigation", { name: "Navigation" });
-  expect(within(nav).getByRole("button", { name: "Settings" })).toBeInTheDocument();
+  expect(within(nav).queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Navigation rail" })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Toggle left panel" }));
   const rail = screen.getByRole("navigation", { name: "Navigation rail" });
   expect(within(rail).getByRole("button", { name: "Settings" })).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Toggle left panel" }));
-  act(() => {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 899 });
-    window.dispatchEvent(new Event("resize"));
-  });
-  expect(screen.getByRole("navigation", { name: "Navigation rail" })).toBeInTheDocument();
+});
+
+it("Settings stays reachable after the Nav window is closed", async () => {
+  render(<App />);
+  act(() => compassLeftDock.closeTab("nav"));
+  try {
+    expect(screen.queryByRole("navigation", { name: "Navigation" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+  } finally {
+    act(() => {
+      compassLeftDock.openTab({ id: "nav", tool: "nav" });
+    });
+  }
 });
 
 it("Settings opens the shared Settings window with Typography and Themes", async () => {
   render(<App />);
   expect(screen.queryByRole("button", { name: "Toggle theme" })).not.toBeInTheDocument();
-  const nav = screen.getByRole("navigation", { name: "Navigation" });
-  await userEvent.click(within(nav).getByRole("button", { name: "Settings" }));
+  await userEvent.click(screen.getByRole("button", { name: "Settings" }));
   const dialog = screen.getByRole("dialog", { name: "Settings" });
   expect(
     within(dialog)
@@ -346,7 +370,7 @@ it("Chat under + is Voltron's chat, started in the home folder", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
   // The old saved tab starts its own chat first.
   await vi.waitFor(() => expect(calls("plugin:voltron-chat|chat_create")).toHaveLength(1));
-  await userEvent.click(screen.getByRole("button", { name: "Add tool" }));
+  await userEvent.click(rightPanel().getByRole("button", { name: "Add tool" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "Chat" }));
   await vi.waitFor(() => expect(calls("plugin:voltron-chat|chat_create")).toHaveLength(2));
   for (const args of calls("plugin:voltron-chat|chat_create")) {
@@ -380,7 +404,7 @@ it("a Chat tab reopens its chat after remount", async () => {
 it("closes a chat from its tab", async () => {
   render(<App />);
   await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
-  await userEvent.click(screen.getByRole("button", { name: "Add tool" }));
+  await userEvent.click(rightPanel().getByRole("button", { name: "Add tool" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "Chat" }));
   await vi.waitFor(() => expect(screen.getAllByRole("tab", { name: "New chat" })).toHaveLength(2));
   await userEvent.click(screen.getAllByRole("button", { name: "Close New chat" })[0]);
@@ -402,8 +426,7 @@ it("a failed home lookup still starts the chat, and shows the error", async () =
 
 it("Settings has Models and Terminal after Typography and Themes", async () => {
   render(<App />);
-  const nav = screen.getByRole("navigation", { name: "Navigation" });
-  await userEvent.click(within(nav).getByRole("button", { name: "Settings" }));
+  await userEvent.click(screen.getByRole("button", { name: "Settings" }));
   const dialog = screen.getByRole("dialog", { name: "Settings" });
   expect(
     within(dialog)
@@ -412,7 +435,7 @@ it("Settings has Models and Terminal after Typography and Themes", async () => {
   ).toEqual(["Typography", "Themes", "Models", "Terminal"]);
 });
 
-it("collapses the left panel to its rail and hides chat below 900px", async () => {
+it("a narrow window leaves both panels open", async () => {
   render(<App />);
   await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
   expect(await screen.findByRole("tab", { name: "New chat" })).toBeInTheDocument();
@@ -420,16 +443,23 @@ it("collapses the left panel to its rail and hides chat below 900px", async () =
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 899 });
     window.dispatchEvent(new Event("resize"));
   });
-  expect(screen.queryByRole("navigation", { name: "Navigation" })).not.toBeInTheDocument();
-  expect(screen.getByRole("navigation", { name: "Navigation rail" })).toBeInTheDocument();
-  expect(screen.queryByRole("tab", { name: /chat/i })).not.toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "Navigation" })).toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Navigation rail" })).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "New chat" })).toBeInTheDocument();
   expect(screen.getByRole("main")).toBeInTheDocument();
 });
 
-it("shows the app name at the top of the left nav", () => {
+it("the left panel is a Dock: a locked Compass header over the nav, with no controls on the header", () => {
   render(<App />);
+  const title = screen.getByText("Compass");
+  expect(title).toHaveClass("font-semibold", "px-2", "py-2");
+  // The header window is locked: no tab strip and no controls of its own.
+  const header = screen.getByRole("region", { name: "Compass" });
+  expect(within(header).queryByRole("tablist")).not.toBeInTheDocument();
+  expect(within(header).queryByRole("button")).not.toBeInTheDocument();
   const nav = screen.getByRole("navigation", { name: "Navigation" });
-  expect(within(nav).getByText("Compass")).toHaveClass("font-semibold", "px-2", "py-2");
+  expect(title.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(nav).queryByText("Compass")).not.toBeInTheDocument();
 });
 
 it("shows the main area as one pane titled after the view, with its actions off", async () => {
@@ -450,7 +480,7 @@ it("offers Chat and Terminal in the right panel, and Terminal opens a shell", as
   } as unknown as typeof ResizeObserver;
   render(<App />);
   await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  await userEvent.click(await rightPanel().findByRole("button", { name: "Add tool" }));
   expect((await screen.findAllByRole("menuitem")).map((m) => m.textContent)).toEqual([
     "Chat",
     "Terminal",
@@ -468,8 +498,7 @@ it("offers Chat and Terminal in the right panel, and Terminal opens a shell", as
 
 it("an error reported while Settings is open is visible", async () => {
   render(<App />);
-  const nav = screen.getByRole("navigation", { name: "Navigation" });
-  await userEvent.click(within(nav).getByRole("button", { name: "Settings" }));
+  await userEvent.click(screen.getByRole("button", { name: "Settings" }));
   expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
   act(() => reportPanelError("Couldn't save the connection", new Error("disk full")));
   expect(await screen.findByRole("alert")).toHaveTextContent(
