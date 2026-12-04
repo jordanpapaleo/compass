@@ -149,7 +149,7 @@ export default function App() {
           </div>
         </SidePanel>
         <Main className="p-1">
-          <PaneWorkspace layout={compassPanes}>
+          <PaneWorkspace layout={compassPanes} controls="none">
             {() => (
               <Pane
                 title={current.label}

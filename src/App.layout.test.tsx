@@ -485,9 +485,10 @@ it("shows the main area as one pane titled after the view, with its actions off"
   expect(await within(pane).findByText("Inactive")).toBeInTheDocument();
   const header = pane.querySelector("header");
   expect(header).not.toHaveTextContent(/online|offline/);
-  for (const name of ["Split right", "Split down", "Expand pane", "Close pane"]) {
-    expect(within(pane).getByRole("button", { name })).toBeDisabled();
-  }
+  // Hidden, not disabled: the main panel header keeps its title and no controls.
+  expect(within(pane.querySelector("header") as HTMLElement).queryAllByRole("button")).toHaveLength(
+    0,
+  );
 });
 
 it("offers Chat and Terminal in the right panel, and Terminal opens a shell", async () => {
