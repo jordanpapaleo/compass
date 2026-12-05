@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./release.sh [patch|minor|major]
+# Usage: ./release.sh [patch|minor|major|X.Y.Z]
 # Bumps version, generates changelog, commits, tags, and builds a signed .dmg.
 #
 # Seeded from Helm's release pipeline. Requires sign.sh (gitignored) with the
@@ -9,8 +9,8 @@ set -e
 
 BUMP=${1:-patch}
 
-if [[ ! "$BUMP" =~ ^(patch|minor|major)$ ]]; then
-  echo "Usage: $0 [patch|minor|major]"
+if [[ ! "$BUMP" =~ ^(patch|minor|major|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+  echo "Usage: $0 [patch|minor|major|X.Y.Z]"
   exit 1
 fi
 
