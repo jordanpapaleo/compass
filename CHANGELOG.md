@@ -1,3 +1,21 @@
+## v2.0.0 — 2026-12-05
+
+- chore(release): accept an exact version (./release.sh X.Y.Z)
+- chore(brand): new app icon and favicon
+- feat(chat): Compass gateway as a built-in chat connection
+- feat(layout): main panel shows no window controls
+- feat(nav): back/forward history; content fills its container
+- feat(settings): shared Typography, General section and Settings order
+- feat(layout): left panel is a Voltron Dock
+- feat(nav): Gateway, Notifications, Configuration and Routing views
+- feat(chat): Voltron's shared Chat replaces Compass's chat
+- feat(terminal): Chat and Terminal as tools in the right panel
+- feat(layout): notifications in the left nav, Chat in a right panel Dock
+- feat: Voltron pane and shared Settings window
+- feat(nav): show the Compass name at the top of the left nav
+- feat(layout): adopt Voltron UI frame with left and right panels
+- chore: sync lockfiles to 0.2.1
+
 ## v0.2.1 — 2026-08-13
 
 - chore: smoke-test the bundled gateway before committing release artifacts
